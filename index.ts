@@ -259,6 +259,11 @@ export default function loopCoding(pi: ExtensionAPI) {
 						const icon = r.verdict === "pass" ? "✅" : r.verdict === "fail" ? "❌" : "❓";
 						return `${icon} ${r.n}. [${r.kind}] ${r.text} —— ${r.detail}`;
 					});
+					const downgrades = (state.goal?.amendments ?? []).filter((a) => a.downgrade);
+					if (downgrades.length) {
+						lines.push("\n⚠️⚠️ 验收标准被降级过——关闭时必须在报告里向用户明说:");
+						for (const a of downgrades) lines.push(`  ⚠️ ${a.what}(原因:${a.why})`);
+					}
 					lines.push(report.canClose ? "\n🎉 验收全部通过,可以 close_goal。" : `\n⛔ 还不能结束:\n${report.blockers.map((b) => `- ${b}`).join("\n")}`);
 					return done(`📊 验收核对:\n${lines.join("\n")}`);
 				}
@@ -281,7 +286,12 @@ export default function loopCoding(pi: ExtensionAPI) {
 					}
 					const r = closeGoal(state);
 					if (!r.ok) return fail(r.error);
-					return done(`🎉 goal「${state.goal?.title}」完成,记录已存档。`);
+					const downgrades = (state.goal?.amendments ?? []).filter((a) => a.downgrade);
+					const downgradeNotice = downgrades.length
+						? `\n\n⚠️⚠️ 必须在给用户的最终报告里声明:验收标准在执行中被降级过 ${downgrades.length} 次:\n` +
+							downgrades.map((a) => `- ${a.what}(原因:${a.why})`).join("\n")
+						: "";
+					return done(`🎉 goal「${state.goal?.title}」完成,记录已存档。${downgradeNotice}`);
 				}
 				case "get_status": {
 					const goal = state.goal;

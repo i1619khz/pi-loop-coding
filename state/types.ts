@@ -26,6 +26,13 @@ export interface CriterionAmendment {
 	ts: string; // ISO timestamp
 	what: string; // what changed
 	why: string; // mandatory explicit reason
+	/**
+	 * True when the amendment weakens verification strength — e.g. a
+	 * review/human criterion becoming machine, or a criterion disappearing.
+	 * Downgrades are legal (reality intrudes) but must be shouted, never
+	 * quiet: reconciliation and close reports must surface them.
+	 */
+	downgrade?: boolean;
 }
 
 export type GoalStatus = "draft" | "active" | "completed" | "abandoned";

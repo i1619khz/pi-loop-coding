@@ -82,11 +82,31 @@ export function activateGoal(
 }
 
 /** Amend frozen criteria — must be explicit, logged, never silent (doc 05). */
+/** Verification strength order: human > review > machine. */
+function kindStrength(k: Criterion["kind"]): number {
+	return k === "human" ? 3 : k === "review" ? 2 : 1;
+}
+
+/**
+ * Detect whether updated criteria are weaker than the frozen ones:
+ * any criterion that lost strength, or any criterion that vanished
+ * (texts matched loosely by number — n is stable across amendments).
+ */
+function detectDowngrade(before: Criterion[], after: Criterion[]): boolean {
+	for (const b of before) {
+		const a = after.find((x) => x.n === b.n);
+		if (!a) return true; // criterion removed entirely
+		if (kindStrength(a.kind) < kindStrength(b.kind)) return true; // weakened kind
+	}
+	return false;
+}
+
 export function amendCriteria(state: LoopState, what: string, why: string, updated: Criterion[]): RuleResult {
 	const goal = state.goal;
 	if (!goal || goal.status !== "active") return err("只有 active 状态的 goal 可以修改验收标准。");
 	if (!why.trim()) return err("修改验收标准必须写原因(why)——防止做着做着悄悄降低标准。");
-	goal.amendments.push({ at: state.mutationSeq, ts: new Date().toISOString(), what, why });
+	const downgrade = updated.length > 0 && detectDowngrade(goal.criteria, updated);
+	goal.amendments.push({ at: state.mutationSeq, ts: new Date().toISOString(), what, why, downgrade });
 	if (updated.length) goal.criteria = updated;
 	return ok;
 }
