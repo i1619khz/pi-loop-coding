@@ -385,6 +385,112 @@ export default function loopCoding(pi: ExtensionAPI) {
 	});
 
 	// -----------------------------------------------------------------------
+	// Compaction guard — machine-spliced, not model-instructed
+	// -----------------------------------------------------------------------
+	// Verified in pi source: SessionBeforeCompactResult has only `cancel` and
+	// `compaction` — there is NO channel to modify summarizer instructions.
+	// So instead of asking the model to preserve things (pleading), we let pi
+	// summarize however it likes, then splices the must-survive-verbatim facts
+	// into the summary ourselves (mechanism). Facts the model can't be trusted
+	// to keep precise: criteria wording, void reasons, verify outcomes.
+
+	pi.on("session_before_compact", async (event) => {
+		const goal = state?.goal;
+		if (!goal || goal.status === "draft") return undefined; // nothing at stake
+		const todos = state.todos.filter((t) => t.goalId === goal.id);
+		const ledgerLines = todos.map((t) => {
+			const mark =
+				t.status === "completed" ? "完成" : t.status === "in_progress" ? "在做" : t.status === "voided" ? `作废(原因:${t.voidReason})` : "待办";
+			return `#${t.id} ${t.text} —— ${mark}`;
+		});
+		const verifyLines = state.evidence
+			.filter((e) => e.goalId === goal.id)
+			.map((e) => `第 ${e.id} 次验证:exit ${e.exitCode}${e.exitCode !== 0 ? `,失败输出尾部:${e.outputTail.slice(-300)}` : ""}`)
+			.join("\n");
+		const verbatimBlock = [
+			"--- loop-coding 账本(机器拼接,压缩后原样保留的事实,不许当普通摘要内容改写) ---",
+			`【目标】${goal.title}(状态:${goal.status})`,
+			`【需求重述】${goal.requirement}`,
+			"【验收标准(逐字)】",
+			...goal.criteria.map((c) => `${c.n}. [${c.kind}] ${c.text}`),
+			...(goal.amendments.length
+				? [`【标准修改记录】${goal.amendments.map((a) => `${a.what}(原因:${a.why})`).join(";")}`]
+				: []),
+			"【步骤账本】",
+			...ledgerLines,
+			verifyLines ? `【验证记录】\n${verifyLines}` : "【验证记录】还没有跑过验证",
+			`【内部计数】文件修改次数=${state.mutationSeq}`,
+			"--- loop-coding 账本结束 ---",
+		].join("\n");
+
+		pendingVerbatimBlock = verbatimBlock;
+		return undefined;
+	});
+
+	let pendingVerbatimBlock: string | undefined;
+
+	// Deliver the stash at the first run after compaction as a hidden context
+	// message — the documented channel the model actually sees (plain custom
+	// entries are state archives, not context). One-shot.
+	pi.on("before_agent_start", async (event) => {
+		if (!pendingVerbatimBlock) return undefined;
+		const block = pendingVerbatimBlock;
+		pendingVerbatimBlock = undefined;
+		return {
+			message: {
+				customType: "loop-coding-post-compact",
+				content: `上下文刚被压缩过。以下是压缩前机器保存的账本事实,原样未经过摘要改写,以此为准继续工作:\n\n${block}`,
+				display: false,
+			},
+		};
+	});
+
+	// -----------------------------------------------------------------------
+	// Interruption return — cheap reorientation, never forced
+	// -----------------------------------------------------------------------
+	// Rationale: the goal contract is already re-anchored every turn via
+	// sections, so drift protection exists by default. What this adds is one
+	// explicit nudge in exactly one situation: a user turn ended with the
+	// model producing NO tool calls at all (pure chat), while a step sits
+	// in_progress — the classic shape of "user interrupted, model never came
+	// back". One nudge, once per interruption, then silence: deviation must
+	// be explicit, but we never push the model around.
+
+	let awaitingReturn = false;
+
+	pi.on("before_agent_start", async (event) => {
+		if ((event as { messageType?: string }).messageType !== "user") return undefined;
+		const goal = state?.goal;
+		if (!goal || goal.status !== "active") return undefined;
+		if (!state.todos.some((t) => t.status === "in_progress")) return undefined;
+		awaitingReturn = true;
+		return undefined;
+	});
+
+	pi.on("turn_end", async (event) => {
+		if (!awaitingReturn) return undefined;
+		awaitingReturn = false;
+		// If the model used any tool this turn, it's still working — no nudge.
+		if ((event as { toolResults?: unknown[] }).toolResults?.length) return undefined;
+		const current = state.todos.find((t) => t.status === "in_progress");
+		if (!current) return undefined;
+		return {
+			entries: [
+				...((event as { entries?: unknown[] }).entries ?? []),
+				{
+					type: "custom_message" as const,
+					customType: "loop-coding-return",
+					content:
+						`[loop-coding 提醒] 步骤 #${current.id}「${current.text}」还在进行中。` +
+						`如果用户的插话已经处理完,请回到这个步骤继续;` +
+						`如果用户明确要你改做别的,先处理 goal(完成、作废或修改),再开始新工作。`,
+					display: false,
+				},
+			],
+		} as never;
+	});
+
+	// -----------------------------------------------------------------------
 	// Session lifecycle — branch-aware reconstruction
 	// -----------------------------------------------------------------------
 
