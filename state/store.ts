@@ -34,8 +34,8 @@ export function createGoal(
 	if (existing && (existing.status === "draft" || existing.status === "active")) {
 		return {
 			error:
-				`已有未关闭的 goal(#${existing.id} "${existing.title}",状态 ${existing.status})。` +
-				"单活跃规则:必须先显式关闭/作废它,才能立新 goal。",
+				`已经有一个进行中的 goal(#${existing.id} "${existing.title}",状态 ${existing.status})。` +
+				"一次只做一个目标:先把它做完或作废,才能立新的。",
 		};
 	}
 	const goal: Goal = {
@@ -64,11 +64,11 @@ export function activateGoal(
 ): RuleResult {
 	const goal = state.goal;
 	if (!goal || goal.status !== "draft") return err("没有草案态的 goal 可激活。");
-	if (criteria.length < 3) return err(`验收标准只有 ${criteria.length} 条——少于 3 条多半是需求没想清,回去澄清。`);
+	if (criteria.length < 3) return err(`验收标准只有 ${criteria.length} 条——少于 3 条,多半是需求还没想清楚,先回去和用户确认。`);
 	if (criteria.length > 7)
-		return err(`验收标准 ${criteria.length} 条超过上限 7——goal 太大,拆成多个串行 goal。`);
+		return err(`验收标准有 ${criteria.length} 条,超过 7 条上限——这个 goal 太大了,拆成几个小 goal 一个接一个做。`);
 	if (criteria.some((c) => c.kind === "machine") && !verifyCommand?.length) {
-		return err("存在 [machine] 类标准但未提供验证命令——机器验收必须绑定可执行命令。");
+		return err("有 [machine] 类标准但没给验证命令——机器能验的标准必须配一条能跑的命令。");
 	}
 	const now = new Date().toISOString();
 	state.goal = { ...goal, criteria, criteriaFrozen: true, verifyCommand, status: "active", activatedAt: now };
@@ -80,7 +80,7 @@ export function activateGoal(
 export function amendCriteria(state: LoopState, what: string, why: string, updated: Criterion[]): RuleResult {
 	const goal = state.goal;
 	if (!goal || goal.status !== "active") return err("只有 active 状态的 goal 可以修订验收标准。");
-	if (!why.trim()) return err("修订验收标准必须显式说明理由(why)——这是防漂移机制,不是形式主义。");
+	if (!why.trim()) return err("修改验收标准必须写原因(why)——防止做着做着悄悄降低标准。");
 	goal.amendments.push({ at: state.mutationSeq, ts: new Date().toISOString(), what, why });
 	goal.criteria = updated;
 	return ok;
@@ -90,7 +90,7 @@ export function amendCriteria(state: LoopState, what: string, why: string, updat
 export function abandonGoal(state: LoopState, reason: string): RuleResult {
 	const goal = state.goal;
 	if (!goal || (goal.status !== "active" && goal.status !== "draft")) return err("没有进行中的 goal 可作废。");
-	if (!reason.trim()) return err("作废 goal 必须给理由——显式性原则:作废是合法决定,沉默消失才不是。");
+	if (!reason.trim()) return err("作废 goal 必须写原因——放弃是允许的,不声不响地消失才是不允许的。");
 	goal.status = "abandoned";
 	goal.abandonReason = reason;
 	goal.closedAt = new Date().toISOString();
@@ -126,8 +126,8 @@ export function startTodo(state: LoopState, id: number): RuleResult {
 	const inProgress = state.todos.filter((t) => t.status === "in_progress");
 	if (inProgress.length > 0) {
 		return err(
-			`todo #${inProgress[0].id} 仍在进行中——单 in_progress 规则:` +
-				"先完成或显式作废它,再开始下一个。一步一个,不许并行滑动。",
+			`todo #${inProgress[0].id} 还在做——一次只做一步:` +
+				"先把它做完或作废,再开始下一步。",
 		);
 	}
 	todo.status = "in_progress";
@@ -146,8 +146,8 @@ export function completeTodo(state: LoopState, id: number): RuleResult {
 export function voidTodo(state: LoopState, id: number, reason: string): RuleResult {
 	const todo = state.todos.find((t) => t.id === id);
 	if (!todo) return err(`todo #${id} 不存在。`);
-	if (todo.status === "completed") return err("已完成的 todo 不能作废——它已入账,要改就追加返工项。");
-	if (!reason.trim()) return err("作废必须带理由——显式性原则落进账本。");
+	if (todo.status === "completed") return err("已经做完的步骤不能作废——如果后来发现有问题,应该追加一个返工步骤。");
+	if (!reason.trim()) return err("作废必须写原因,留在记录里。");
 	todo.status = "voided";
 	todo.voidReason = reason;
 	return ok;
@@ -211,18 +211,18 @@ export function reconcileGoal(state: LoopState, opts: { humanConfirmed: number[]
 
 	const criteriaResults = goal.criteria.map((c) => {
 		if (c.kind === "machine") {
-			if (!latestGreen) return { n: c.n, kind: c.kind, text: c.text, verdict: "fail" as const, detail: "无任何通过的验证证据" };
+			if (!latestGreen) return { n: c.n, kind: c.kind, text: c.text, verdict: "fail" as const, detail: "还没有任何通过的验证记录" };
 			if (!fresh)
 				return {
 					n: c.n,
 					kind: c.kind,
 					text: c.text,
 					verdict: "fail" as const,
-					detail: `证据已过期:验证后又发生了 ${state.mutationSeq - latestGreen.mutationSeq} 次编辑`,
+					detail: `验证已过期:跑完验证后又改了 ${state.mutationSeq - latestGreen.mutationSeq} 次文件`,
 				};
 			if (c.proof && !latestGreen.outputTail.includes(c.proof))
 				return { n: c.n, kind: c.kind, text: c.text, verdict: "fail" as const, detail: `验证输出中未见具名用例 "${c.proof}"` };
-			return { n: c.n, kind: c.kind, text: c.text, verdict: "pass" as const, detail: `exit 0,mutationSeq 匹配(${latestGreen.mutationSeq})` };
+			return { n: c.n, kind: c.kind, text: c.text, verdict: "pass" as const, detail: `exit 0,且验证之后没再改过文件` };
 		}
 		if (c.kind === "review") {
 			return opts.reviewPassed === true

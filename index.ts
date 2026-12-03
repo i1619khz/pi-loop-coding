@@ -88,14 +88,12 @@ export default function loopCoding(pi: ExtensionAPI) {
 	pi.registerTool({
 		name: "loop",
 		label: "Loop",
-		description: `pi-loop-coding 流程账本。固定流程:goal 草案 → 激活(验收标准冻结) → 分解 todo → 执行 → verify → 对账关闭。
-规则摘要(详见各 action 错误信息):
-- 单活跃 goal;新 goal 前必须显式关闭/作废旧的;
-- todo 必须挂在 active goal 下,同一时间最多一个 in_progress;
-- 完成 todo/goal 不靠宣布:goal 关闭需要 reconcile 对账全过;
-- verify 由本工具亲自执行验证命令,不接受口述;
-- verify 之后任何 edit/write 都会使证据过期,必须重新 verify;
-- 作废 goal/todo、修订验收标准都必须显式给理由。`,
+		description: `开发流程记录工具。规矩:先定 goal(要做什么、做到什么程度算完),再拆步骤,一步步做,做完要验证,全部验收标准过了才算完。
+- 同一时间只能有一个进行中的 goal;想换目标,先把当前的做完或作废;
+- 步骤(todo)必须属于某个 goal;同一时间只能做一步;
+- 说做完了没用:要跑 verify 验证命令,通过了才算数;
+- 验证通过后只要再改过任何文件,之前的验证就作废,必须重跑;
+- 作废、改验收标准都可以,但必须写明原因,不许悄悄改。`,
 		parameters: Type.Object({
 			action: Type.Union(
 				[
@@ -119,7 +117,7 @@ export default function loopCoding(pi: ExtensionAPI) {
 			criteria: Type.Optional(Type.Array(CriterionSchema, { description: "验收标准 3-7 条,每条必须带 kind 标签(activate_goal/amend_criteria)" })),
 			verifyCommand: Type.Optional(Type.Array(Type.String(), { description: "验证命令数组,如 [\"npm\",\"test\"](activate_goal)" })),
 			what: Type.Optional(Type.String({ description: "修订内容描述(amend_criteria)" })),
-			why: Type.Optional(Type.String({ description: "修订/作废理由——必填,显式性原则" })),
+			why: Type.Optional(Type.String({ description: "原因——作废和修改验收标准时必填,不许悄悄改" })),
 			todos: Type.Optional(Type.Array(Type.String(), { description: "步骤文本列表(add_todos)" })),
 			rework: Type.Optional(Type.Boolean({ description: "是否返工追加项(add_todos)" })),
 			id: Type.Optional(Type.Number({ description: "todo id(start/complete/void)" })),
@@ -150,16 +148,16 @@ export default function loopCoding(pi: ExtensionAPI) {
 					return done(`🎯 goal 已激活,验收标准冻结(${state.goal?.criteria.length} 条)。\n下一步:add_todos 分解步骤,获批后执行。`);
 				}
 				case "amend_criteria": {
-					if (!params.what || !params.why) return fail("修订验收标准必须给 what(改了什么)和 why(为什么)——显式防漂移。");
+					if (!params.what || !params.why) return fail("修改验收标准必须写清楚:what 改了什么,why 为什么改。不许做着做着悄悄把标准放宽。");
 					const r = amendCriteria(state, params.what, params.why, (params.criteria ?? []) as Criterion[]);
 					if (!r.ok) return fail(r.error);
-					return done(`✏️ 验收标准已修订并落档:${params.what}`);
+					return done(`✏️ 验收标准已修改并记录:${params.what}`);
 				}
 				case "abandon_goal": {
 					if (!params.why) return fail("作废 goal 必须给理由(why)——作废是合法决定,但必须显式。");
 					const r = abandonGoal(state, params.why);
 					if (!r.ok) return fail(r.error);
-					return done(`🗑️ goal 已作废:${params.why}\n账本保留记录。`);
+					return done(`🗑️ goal 已作废:${params.why}\n记录保留在 .loop-coding/todo/ 里。`);
 				}
 				case "add_todos": {
 					if (!params.todos?.length) return fail("add_todos 需要 todos 数组。");
@@ -199,11 +197,11 @@ export default function loopCoding(pi: ExtensionAPI) {
 					});
 					if (result.code === 0) {
 						return done(
-							`✅ verify 通过(exit 0,证据 #${ev.id},mutationSeq=${ev.mutationSeq})。\n` +
-								`⚠️ 注意:此后任何 edit/write 都会使本证据过期。\n输出尾部:\n${tail.slice(-800)}`,
+							`✅ verify 通过(exit 0,验证记录 #${ev.id})。\n` +
+								`⚠️ 从现在起只要再改任何文件,这次验证就作废,交付前必须重跑。\n输出尾部:\n${tail.slice(-800)}`,
 						);
 					}
-					const circuit = state.circuitFailures >= 2 ? `\n🚨 相同签名失败已连续 ${state.circuitFailures} 次——停下来换思路,或向用户求助,不要原样重试。` : "";
+					const circuit = state.circuitFailures >= 2 ? `\n🚨 同一个错误已经连续出现 ${state.circuitFailures} 次——别再原样重试了,换个思路,或者问用户。` : "";
 					return done(`❌ verify 失败(exit ${result.code},证据 #${ev.id})。失败输出尾部:\n${tail.slice(-1200)}${circuit}`);
 				}
 				case "reconcile": {
@@ -212,18 +210,18 @@ export default function loopCoding(pi: ExtensionAPI) {
 						const icon = r.verdict === "pass" ? "✅" : r.verdict === "fail" ? "❌" : "❓";
 						return `${icon} ${r.n}. [${r.kind}] ${r.text} —— ${r.detail}`;
 					});
-					lines.push(report.canClose ? "\n🎉 对账全部通过,可以 close_goal。" : `\n⛔ 暂不可关闭:\n${report.blockers.map((b) => `- ${b}`).join("\n")}`);
-					return done(`📊 对账报告:\n${lines.join("\n")}`);
+					lines.push(report.canClose ? "\n🎉 验收全部通过,可以 close_goal。" : `\n⛔ 还不能结束:\n${report.blockers.map((b) => `- ${b}`).join("\n")}`);
+					return done(`📊 验收核对:\n${lines.join("\n")}`);
 				}
 				case "close_goal": {
 					// Human criteria are not auto-confirmable; in MVP, strict: they must be pass via review or user interaction.
 					const report = reconcileGoal(state, { humanConfirmed: [], reviewPassed: undefined });
 					if (!report.canClose) {
-						return fail(`对账未过,不许关闭:\n${report.blockers.map((b) => `- ${b}`).join("\n")}\n先解决问题再 close_goal。`);
+						return fail(`验收没全过,不能关闭:\n${report.blockers.map((b) => `- ${b}`).join("\n")}\n先解决这些问题,再 close_goal。`);
 					}
 					const r = closeGoal(state);
 					if (!r.ok) return fail(r.error);
-					return done(`🎉 goal「${state.goal?.title}」对账关闭。账本已归档。`);
+					return done(`🎉 goal「${state.goal?.title}」完成,记录已存档。`);
 				}
 				case "get_status": {
 					const goal = state.goal;
@@ -235,7 +233,7 @@ export default function loopCoding(pi: ExtensionAPI) {
 						`🎯 goal #${goal.id}「${goal.title}」[${goal.status}] phase=${state.phase}\n` +
 							`验收标准:\n${goal.criteria.map((c) => `  ${c.n}. [${c.kind}] ${c.text}`).join("\n")}\n` +
 							`步骤:\n${todos.join("\n") || "  (无)"}\n` +
-							`mutationSeq=${state.mutationSeq} circuitFailures=${state.circuitFailures}`,
+							`(内部计数:修改次数=${state.mutationSeq},连续失败=${state.circuitFailures})`,
 					);
 				}
 			}
@@ -292,11 +290,10 @@ export default function loopCoding(pi: ExtensionAPI) {
 			`<loop-goal id="${goal.id}">`,
 			`目标:${goal.title}`,
 			`需求:${goal.requirement}`,
-			`验收标准(冻结,修订须显式):`,
+			`验收标准(已冻结,要改必须写明原因):`,
 			...goal.criteria.map((c) => `  ${c.n}. [${c.kind}] ${c.text}`),
-			current ? `当前步骤:#${current.id} ${current.text}` : "当前无进行中步骤",
-			pending.length ? `待办:${pending.map((t) => `#${t.id}`).join(",")}` : "无待办步骤",
-			`mutationSeq=${state.mutationSeq}`,
+			current ? `当前在做:#${current.id} ${current.text}` : "当前没有进行中的步骤",
+			pending.length ? `还没做:${pending.map((t) => `#${t.id}`).join(",")}` : "没有待办步骤了",
 			`</loop-goal>`,
 		].join("\n");
 		return undefined;
@@ -332,13 +329,13 @@ export default function loopCoding(pi: ExtensionAPI) {
 							type: "custom_message" as const,
 							customType: "loop-coding-settle-gate",
 							content:
-								`[loop-coding 收工关卡] goal「${goal.title}」账本未平,不许收工:\n` +
+								`[loop-coding] 还不能结束:goal「${goal.title}」没有验收完:\n` +
 								report.blockers.map((b) => `- ${b}`).join("\n") +
-								`\n合法出路只有三条:\n` +
-								`1. 补齐证据链(verify/reconcile/close_goal);\n` +
-								`2. 显式作废(abandon_goal 带理由)——作废是合法决定;\n` +
-								`3. 向用户说明情况,由用户决定是否放行。\n` +
-								`(本提示最多出现 ${MAX_NUDGES} 次,这是第 ${nudgesThisRun} 次)`,
+								`\n你只有三个选择:\n` +
+								`1. 把缺的补上:跑 verify,然后 reconcile 核对,最后 close_goal;\n` +
+								`2. 放弃这个 goal:abandon_goal 并写明原因——放弃是允许的,悄悄不算完是不允许的;\n` +
+								`3. 告诉用户你卡在哪,让用户决定怎么办。\n` +
+								`(这个提醒最多出现 ${MAX_NUDGES} 次,这是第 ${nudgesThisRun} 次)`,
 							display: false,
 						},
 					],
@@ -360,8 +357,8 @@ export default function loopCoding(pi: ExtensionAPI) {
 						type: "custom_message" as const,
 						customType: "loop-coding-settle-gate",
 						content:
-							`[loop-coding 提示] 本次会话发生了 ${state.mutationSeq} 次文件修改,但从未立 goal。` +
-							`如果这是有规模的开发任务,下次请先用 loop create_goal 立项;如果是有意的快改,忽略本提示即可。`,
+							`[loop-coding 提示] 这次会话改了 ${state.mutationSeq} 次文件,但没有立过 goal。` +
+							`如果是正经开发任务,应该先用 loop create_goal;如果只是随手快改,忽略这条。`,
 						display: false,
 					},
 				],
@@ -391,7 +388,7 @@ export default function loopCoding(pi: ExtensionAPI) {
 			const lines = [
 				`goal #${goal.id}「${goal.title}」[${goal.status}] phase=${state.phase}`,
 				...state.todos.filter((t) => t.goalId === goal.id).map((t) => `  ${t.status} #${t.id} ${t.text}`),
-				`mutationSeq=${state.mutationSeq} 证据数=${state.evidence.length}`,
+				`修改次数=${state.mutationSeq} 验证记录数=${state.evidence.length}`,
 			];
 			ctx.ui.notify(lines.join("\n"), "info");
 		},

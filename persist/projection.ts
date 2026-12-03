@@ -49,7 +49,7 @@ function renderGoalBlock(state: LoopState, goal: Goal): string {
 	}
 	if (goal.status === "completed") {
 		lines.push("");
-		lines.push(`**终态**:completed ${goal.closedAt?.slice(11, 16) ?? ""}(对账通过)`);
+		lines.push(`**终态**:completed ${goal.closedAt?.slice(11, 16) ?? ""}(验收全部通过)`);
 	} else if (goal.status === "abandoned") {
 		lines.push("");
 		lines.push(`**终态**:abandoned ${goal.closedAt?.slice(11, 16) ?? ""} —— 理由:${goal.abandonReason}`);
@@ -99,7 +99,7 @@ export async function projectToFile(state: LoopState, cwd: string): Promise<void
 			const after = existing.slice(existing.indexOf(endMarker) + endMarker.length);
 			next = `${before}${block}${after}`;
 		} else {
-			const header = existing.trim().length === 0 ? `# loop-coding 账本 ${goalFileName(goal).replace(".md", "")}\n\n` : "";
+			const header = existing.trim().length === 0 ? `# loop-coding 记录 ${goalFileName(goal).replace(".md", "")}\n\n` : "";
 			next = `${header}${existing}${existing.endsWith("\n") || existing.length === 0 ? "" : "\n"}\n${block}\n`;
 		}
 		writeFileSync(file, next, "utf-8");

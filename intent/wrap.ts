@@ -31,14 +31,14 @@ export type IntentLanguage = "zh" | "en";
 /** Guidance text injected into the `i` parameter description. */
 export function intentGuidance(lang: IntentLanguage): string {
 	return lang === "zh"
-		? "意图声明(必填):用中文简述你这次调用要做什么、为什么,格式「动词短语:细节」,如「读取认证模块:确认 token 刷新逻辑」。不写就无法调用——这是给用户看的过程透明度,也是给账本看的意图记录。"
+		? "必填:用中文一句话说清这次调用要干什么,格式「做什么:具体细节」,如「读认证模块:确认 token 刷新逻辑」。不填这个参数就无法调用工具——用户能看到你在做什么。"
 		: "Intent declaration (required): brief label of what this call does and why, format «Label: detail», e.g. «Reading auth module: confirm token refresh logic». No call without it — process transparency for the user, intent record for the ledger.";
 }
 
 /** System-prompt guideline bullet, keyed per tool by pi itself. */
 export function intentPromptGuideline(lang: IntentLanguage): string {
 	return lang === "zh"
-		? "每次工具调用必须填写 i 参数:中文、简短、「动作:细节」格式,说明这一步在做什么、服务于 goal 的哪部分。"
+		? "每次调用工具都要填 i 参数:中文、简短、「做什么:细节」格式,让用户一眼看懂你这一步在干嘛。"
 		: "Every tool call must include the i parameter: concise «Label: detail» in the user's language, stating what this step does and which part of the goal it serves.";
 }
 
