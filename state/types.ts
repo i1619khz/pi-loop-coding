@@ -85,6 +85,20 @@ export interface VerifyEvidence {
 	killed: boolean;
 }
 
+/** Result of one isolated review pass — produced by the reviewer subprocess. */
+export interface ReviewVerdict {
+	goalId: number;
+	/** mutationSeq at review time — stale after any further edit. */
+	mutationSeq: number;
+	at: string;
+	passed: boolean;
+	perCriterion: { n: number; verdict: "pass" | "fail"; note: string }[];
+	/** Reviewer output tail for the record. */
+	rawTail: string;
+	/** True if the review could not be parsed — counts as not passed. */
+	unreliable: boolean;
+}
+
 export type Phase =
 	| "intake" // clarifying, drafting the goal
 	| "explore" // read-only reconnaissance
@@ -108,6 +122,8 @@ export interface LoopState {
 	/** Count of consecutive verify failures with the same signature. */
 	circuitFailures: number;
 	lastFailureSignature?: string;
+	/** Latest review verdict, if any. */
+	review?: ReviewVerdict;
 }
 
 export const EMPTY_STATE: LoopState = {

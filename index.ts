@@ -17,21 +17,26 @@ import {
 	activateGoal,
 	addTodos,
 	amendCriteria,
+	updateVerifyCommand,
 	closeGoal,
 	completeTodo,
 	createGoal,
 	reconcileGoal,
+	recordReview,
 	recordEvidence,
 	registerMutation,
 	startTodo,
 	voidTodo,
 } from "./state/store.ts";
-import { type Criterion, type LoopState } from "./state/types.ts";
+import { type Criterion, EMPTY_STATE, type LoopState } from "./state/types.ts";
 import { projectToFile } from "./persist/projection.ts";
 import { intentPromptGuideline, registerIntentWrappedTools } from "./intent/wrap.ts";
 
 export default function loopCoding(pi: ExtensionAPI) {
-	let state: LoopState;
+	// Lazily copied from EMPTY_STATE until reconstruct() runs — in
+	// --no-session mode session lifecycle events may not fire, and the
+	// ledger must still work.
+	let state: LoopState = { ...EMPTY_STATE, todos: [], evidence: [] };
 	/** Latest intent declarations per tool — drift signal source (doc 02). */
 	const recentIntents: { tool: string; intent: string; at: number }[] = [];
 	const INTENT_LANG = "zh" as const;
@@ -105,7 +110,9 @@ export default function loopCoding(pi: ExtensionAPI) {
 					Type.Literal("start_todo"),
 					Type.Literal("complete_todo"),
 					Type.Literal("void_todo"),
+					Type.Literal("set_verify_command"),
 					Type.Literal("verify"),
+					Type.Literal("review"),
 					Type.Literal("reconcile"),
 					Type.Literal("close_goal"),
 					Type.Literal("get_status"),
@@ -153,6 +160,13 @@ export default function loopCoding(pi: ExtensionAPI) {
 					if (!r.ok) return fail(r.error);
 					return done(`✏️ 验收标准已修改并记录:${params.what}`);
 				}
+				case "set_verify_command": {
+					if (!params.verifyCommand?.length) return fail("set_verify_command 需要 verifyCommand 数组,如 [\"node\",\"test.js\"]。");
+					if (!params.why) return fail("换验证命令要写原因(why)。");
+					const r = updateVerifyCommand(state, params.verifyCommand, params.why);
+					if (!r.ok) return fail(r.error);
+					return done(`🔧 验证命令已更换并记录:${params.verifyCommand.join(" ")}`);
+				}
 				case "abandon_goal": {
 					if (!params.why) return fail("作废 goal 必须给理由(why)——作废是合法决定,但必须显式。");
 					const r = abandonGoal(state, params.why);
@@ -184,12 +198,20 @@ export default function loopCoding(pi: ExtensionAPI) {
 				case "verify": {
 					const goal = state.goal;
 					if (!goal?.verifyCommand?.length) return fail("goal 没有验证命令——activate_goal 时应提供 verifyCommand。");
-					const [cmd, ...args] = goal.verifyCommand;
+					// pi.exec spawns without a shell — on Windows, npm/yarn/pnpm are
+					// .cmd wrapper scripts that plain spawn cannot execute. Run those
+					// through cmd.exe; real executables stay direct. If the direct
+					// spawn still fails with ENOENT and the output mentions spawn,
+					// report a hint instead of a confusing bare failure.
+					const rawCommand = goal.verifyCommand;
+					const needsShell = process.platform === "win32" && /^(npm|npx|yarn|pnpm|bun)$/i.test(rawCommand[0]);
+					const finalCommand = needsShell ? ["cmd.exe", "/c", ...rawCommand] : rawCommand;
+					const [cmd, ...args] = finalCommand;
 					const result = await pi.exec(cmd, args, { signal, timeout: 300_000, cwd: ctx.cwd });
 					const output = `${result.stdout}\n${result.stderr}`.trim();
 					const tail = output.slice(-4000);
 					const ev = recordEvidence(state, {
-						command: goal.verifyCommand,
+						command: finalCommand,
 						exitCode: result.code,
 						outputTail: tail,
 						truncated: result.truncated,
@@ -204,8 +226,35 @@ export default function loopCoding(pi: ExtensionAPI) {
 					const circuit = state.circuitFailures >= 2 ? `\n🚨 同一个错误已经连续出现 ${state.circuitFailures} 次——别再原样重试了,换个思路,或者问用户。` : "";
 					return done(`❌ verify 失败(exit ${result.code},证据 #${ev.id})。失败输出尾部:\n${tail.slice(-1200)}${circuit}`);
 				}
+				case "review": {
+					const goal = state.goal;
+					if (!goal || goal.status !== "active") return fail("没有 active goal 可审查。");
+					if (!goal.criteria.some((c) => c.kind === "review")) return fail("这个 goal 没有 [review] 类标准,不需要隔离审查。");
+					state.phase = "review";
+					const { runReviewer, parseVerdict } = await import("./review/reviewer.ts");
+					const modelEnv = process.env.PI_MODEL;
+					const { output, ok: spawnOk } = await runReviewer(pi, goal, ctx.cwd, modelEnv);
+					const verdict = parseVerdict(output, goal);
+					recordReview(state, {
+						goalId: goal.id,
+						mutationSeq: state.mutationSeq,
+						at: new Date().toISOString(),
+						passed: verdict.passed,
+						perCriterion: verdict.perCriterion,
+						rawTail: verdict.rawTail,
+						unreliable: verdict.unreliable || !spawnOk,
+					});
+					if (verdict.unreliable || !spawnOk) {
+						return done(`⚠️ review 跑完了但输出无法解析,不能作数(审查员没按格式输出)。\n原始输出尾部:\n${verdict.rawTail.slice(-600)}`);
+					}
+					if (verdict.passed) {
+						return done(`✅ review 通过。注意:此后任何文件修改都会让本次 review 过期。`);
+					}
+					const notes = verdict.perCriterion.filter((p) => p.verdict === "fail").map((p) => `  ${p.n}. ${p.note}`).join("\n");
+					return done(`❌ review 未通过,问题:\n${notes}\n修复后需要重新 verify 并重新 review。`);
+				}
 				case "reconcile": {
-					const report = reconcileGoal(state, { humanConfirmed: [], reviewPassed: undefined });
+					const report = reconcileGoal(state, { humanConfirmed: [] });
 					const lines = report.criteriaResults.map((r) => {
 						const icon = r.verdict === "pass" ? "✅" : r.verdict === "fail" ? "❌" : "❓";
 						return `${icon} ${r.n}. [${r.kind}] ${r.text} —— ${r.detail}`;
@@ -214,8 +263,19 @@ export default function loopCoding(pi: ExtensionAPI) {
 					return done(`📊 验收核对:\n${lines.join("\n")}`);
 				}
 				case "close_goal": {
-					// Human criteria are not auto-confirmable; in MVP, strict: they must be pass via review or user interaction.
-					const report = reconcileGoal(state, { humanConfirmed: [], reviewPassed: undefined });
+					// Human criteria: only the user can confirm them — the model
+					// must never self-confirm. Interactive: ask the user now, once,
+					// per criterion. Non-interactive: they stay unconfirmed, which
+					// blocks closure and surfaces honestly in the report.
+					const humanConfirmed: number[] = [];
+					const goal0 = state.goal;
+					if (goal0 && ctx.hasUI) {
+						for (const c of goal0.criteria.filter((c) => c.kind === "human")) {
+							const yes = await ctx.ui.confirm("验收确认", `验收标准 ${c.n}:${c.text}\n\n这条只有你能判定,确认满足了吗?`);
+							if (yes) humanConfirmed.push(c.n);
+						}
+					}
+					const report = reconcileGoal(state, { humanConfirmed });
 					if (!report.canClose) {
 						return fail(`验收没全过,不能关闭:\n${report.blockers.map((b) => `- ${b}`).join("\n")}\n先解决这些问题,再 close_goal。`);
 					}
@@ -335,7 +395,7 @@ export default function loopCoding(pi: ExtensionAPI) {
 
 		// Case 1: active goal that hasn't been reconciled closed.
 		if (goal?.status === "active") {
-			const report = reconcileGoal(state, { humanConfirmed: [], reviewPassed: undefined });
+			const report = reconcileGoal(state, { humanConfirmed: [] });
 			if (!report.canClose) {
 				nudgesThisRun++;
 				return {

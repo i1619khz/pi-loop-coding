@@ -48,7 +48,12 @@ export function createGoal(
 		status: "draft",
 		createdAt: new Date().toISOString(),
 	};
-	return { state: { ...state, goal, nextGoalId: state.nextGoalId + 1 }, goal };
+	// Mutate in place like every other state function — returning a fresh
+	// object here once caused the new goal to be silently discarded at the
+	// call site (the whole ledger appeared write-only in e2e testing).
+	state.goal = goal;
+	state.nextGoalId = goal.id + 1;
+	return { state, goal };
 }
 
 /**
@@ -79,10 +84,25 @@ export function activateGoal(
 /** Amend frozen criteria — must be explicit, logged, never silent (doc 05). */
 export function amendCriteria(state: LoopState, what: string, why: string, updated: Criterion[]): RuleResult {
 	const goal = state.goal;
-	if (!goal || goal.status !== "active") return err("只有 active 状态的 goal 可以修订验收标准。");
+	if (!goal || goal.status !== "active") return err("只有 active 状态的 goal 可以修改验收标准。");
 	if (!why.trim()) return err("修改验收标准必须写原因(why)——防止做着做着悄悄降低标准。");
 	goal.amendments.push({ at: state.mutationSeq, ts: new Date().toISOString(), what, why });
-	goal.criteria = updated;
+	if (updated.length) goal.criteria = updated;
+	return ok;
+}
+
+/**
+ * Update the verify command. Deliberately NOT part of criteria amendment:
+ * a command becoming outdated (wrong path, shell wrapper) is normal ops,
+ * not a relaxation of standards — but it still must be logged explicitly.
+ */
+export function updateVerifyCommand(state: LoopState, command: string[], why: string): RuleResult {
+	const goal = state.goal;
+	if (!goal || (goal.status !== "active" && goal.status !== "draft")) return err("没有进行中的 goal。");
+	if (!command.length) return err("验证命令不能为空。");
+	if (!why.trim()) return err("换验证命令也要写原因(why)——比如旧命令在此环境跑不起来。");
+	goal.amendments.push({ at: state.mutationSeq, ts: new Date().toISOString(), what: `验证命令改为 ${JSON.stringify(command)}`, why });
+	goal.verifyCommand = command;
 	return ok;
 }
 
@@ -201,7 +221,17 @@ export interface ReconciliationReport {
  * need user confirmation, review criteria need the review verdict (wired in
  * the review phase — until then they report unconfirmed).
  */
-export function reconcileGoal(state: LoopState, opts: { humanConfirmed: number[]; reviewPassed: boolean | undefined }): ReconciliationReport {
+/** Record an isolated review verdict. */
+export function recordReview(state: LoopState, verdict: import("./types.ts").ReviewVerdict): void {
+	state.review = verdict;
+}
+
+/** The review is fresh iff no mutation happened after it. */
+export function isReviewFresh(state: LoopState): boolean {
+	return state.review !== undefined && state.review.mutationSeq === state.mutationSeq && state.review.passed && !state.review.unreliable;
+}
+
+export function reconcileGoal(state: LoopState, opts: { humanConfirmed: number[] }): ReconciliationReport {
 	const goal = state.goal;
 	if (!goal) return { criteriaResults: [], evidenceFresh: false, pendingTodos: 0, canClose: false, blockers: ["无 active goal"] };
 
@@ -225,9 +255,16 @@ export function reconcileGoal(state: LoopState, opts: { humanConfirmed: number[]
 			return { n: c.n, kind: c.kind, text: c.text, verdict: "pass" as const, detail: `exit 0,且验证之后没再改过文件` };
 		}
 		if (c.kind === "review") {
-			return opts.reviewPassed === true
-				? { n: c.n, kind: c.kind, text: c.text, verdict: "pass" as const, detail: "review 判定通过" }
-				: { n: c.n, kind: c.kind, text: c.text, verdict: "unconfirmed" as const, detail: "review 未通过或未执行" };
+			const rv = state.review;
+			if (!rv) return { n: c.n, kind: c.kind, text: c.text, verdict: "unconfirmed" as const, detail: "还没有做过 review" };
+			if (rv.mutationSeq !== state.mutationSeq)
+				return { n: c.n, kind: c.kind, text: c.text, verdict: "unconfirmed" as const, detail: "review 已过期:审查之后又改过文件,需要重新 review" };
+			if (rv.unreliable) return { n: c.n, kind: c.kind, text: c.text, verdict: "unconfirmed" as const, detail: "review 输出无法解析,不能作数" };
+			if (!rv.passed) {
+				const note = rv.perCriterion.find((p) => p.n === c.n)?.note;
+				return { n: c.n, kind: c.kind, text: c.text, verdict: "fail" as const, detail: `review 判定不通过${note ? `:${note}` : ""}` };
+			}
+			return { n: c.n, kind: c.kind, text: c.text, verdict: "pass" as const, detail: "review 判定通过" };
 		}
 		// human
 		return opts.humanConfirmed.includes(c.n)
@@ -235,8 +272,8 @@ export function reconcileGoal(state: LoopState, opts: { humanConfirmed: number[]
 			: { n: c.n, kind: c.kind, text: c.text, verdict: "unconfirmed" as const, detail: "未经用户确认" };
 	});
 
-	if (!fresh) blockers.push("无新鲜的全绿验证证据(verify 后不能再有任何编辑)");
-	if (opts.reviewPassed !== true) blockers.push("review 未通过");
+	if (!fresh) blockers.push("无新鲜的全绿验证记录(verify 后不能再有任何编辑)");
+	if (goal.criteria.some((c) => c.kind === "review") && !isReviewFresh(state)) blockers.push("review 未通过或已过期");
 	const openTodos = state.todos.filter((t) => t.goalId === goal.id && (t.status === "pending" || t.status === "in_progress"));
 	if (openTodos.length > 0) blockers.push(`还有 ${openTodos.length} 个 todo 未完成/未作废`);
 	const failed = criteriaResults.filter((r) => r.verdict === "fail");
