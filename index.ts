@@ -279,22 +279,38 @@ export default function loopCoding(pi: ExtensionAPI) {
 	// Drift anchor — cache-friendly dynamic injection via sections (doc 00)
 	// -----------------------------------------------------------------------
 
+	// Cache discipline (pi diffs sections and patches only what changed):
+	// - static content (frozen goal contract) lives in its own section —
+	//   written once per goal, cache-hit for the goal's whole lifetime;
+	// - volatile content (current step, pending list) lives in a separate,
+	//   tiny section — it changes per step transition, never per turn;
+	// - high-frequency volatile values (mutationSeq, counters, timestamps)
+	//   are BANNED from system prompt sections; they belong in tool results,
+	//   which are re-sent anyway.
 	pi.on("before_agent_start", async (event) => {
-		const goal = state?.goal;
-		if (!goal || goal.status !== "active") return;
 		const sections = event.systemPromptOptions?.sections as Record<string, string> | undefined;
-		if (!sections) return;
-		const current = state.todos.find((t) => t.status === "in_progress");
-		const pending = state.todos.filter((t) => t.status === "pending");
+		if (!sections) return undefined;
+		const goal = state?.goal;
+		if (!goal || goal.status !== "active") {
+			delete sections["loop-coding-goal"];
+			delete sections["loop-coding-progress"];
+			return undefined;
+		}
+		// Static per goal: the frozen contract. Never re-patched unless amended.
 		sections["loop-coding-goal"] = [
 			`<loop-goal id="${goal.id}">`,
 			`目标:${goal.title}`,
 			`需求:${goal.requirement}`,
 			`验收标准(已冻结,要改必须写明原因):`,
 			...goal.criteria.map((c) => `  ${c.n}. [${c.kind}] ${c.text}`),
+			`</loop-goal>`,
+		].join("\n");
+		// Volatile per step: a few lines at most.
+		const current = state.todos.find((t) => t.status === "in_progress");
+		const pending = state.todos.filter((t) => t.status === "pending");
+		sections["loop-coding-progress"] = [
 			current ? `当前在做:#${current.id} ${current.text}` : "当前没有进行中的步骤",
 			pending.length ? `还没做:${pending.map((t) => `#${t.id}`).join(",")}` : "没有待办步骤了",
-			`</loop-goal>`,
 		].join("\n");
 		return undefined;
 	});
