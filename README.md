@@ -1,0 +1,61 @@
+# pi-loop-coding
+
+一个 pi agent 扩展:用**固定流程约束**(而非固定动作)提升 AI 编码质量。
+
+核心理念:机制不规定模型具体做什么,但规定某些产物必须在某些时刻
+存在、显式、可见。少而硬的机制约束 > 多而软的提示词约束。
+
+## 状态
+
+🚧 实现阶段(MVP 骨架已跑通)。设计共识见 `docs/design/`,按编号阅读。
+
+**已验证的机制**(2026-12-03 smoke test):
+- loop 工具注册(12 action)、goal/todo 数据模型、分支感知状态重建;
+- 意图声明:`i` 参数 schema 强制必填,模型自动以中文「动作:细节」格式填写;
+- mutationSeq 证据失效:edit/write 的 tool_result(非 tool_call)递增;
+- settle 关卡:agent_before_settle 阻止未平账收工(最多催 2 次逃生舱);
+- .loop-coding/todo/ 按日投影、widget 账本可见。
+
+## 运行
+
+```bash
+pi -e ./index.ts          # 在本仓库目录直接加载测试
+# 或拷到 ~/.pi/agent/extensions/ 全局生效
+```
+
+## 设计文档索引
+
+| 文档 | 主题 | 状态 |
+|---|---|---|
+| [00-core-philosophy](docs/design/00-core-philosophy.md) | 总纲:固定约束不固定动作;能力可信应用不稳;显式化义务;漂移四机制 | ✅ 已确认 |
+| [01-todo-step-ledger](docs/design/01-todo-step-ledger.md) | todo 的三重身份:参照系/意图声明/执行合同 | ✅ 已确认 |
+| [02-intent-declaration](docs/design/02-intent-declaration.md) | 工具调用强制意图参数(oh-my-pi 解剖+移植方案);母语化;漂移信号源 | ✅ 已确认方向 |
+| [03-todo-persistence](docs/design/03-todo-persistence.md) | .loop-coding/todo/ 按日持久化:投影非权威;跨会话 episodic memory | ✅ 已确认方向 |
+| [04-goal-hierarchy](docs/design/04-goal-hierarchy.md) | goal 层级:任务卡激活态;单活跃;关闭靠对账;孤儿 todo 禁止 | ✅ 已确认方向 |
+| [05-acceptance-criteria](docs/design/05-acceptance-criteria.md) | 验收标准:验证方式标签强制(machine/review/human);冻结与修订协议 | ✅ 已确认方向 |
+
+## 待讨论议题(按优先级)
+
+1. ~~验收标准格式~~:✅ 已由 05 文档解决——三层标签 machine/review/human,
+   无标签不合法,冻结+修订协议防漂移。
+2. ~~todo 时序~~:✅ 已由 04 文档解决——起步先立草案 goal(侦察后激活),
+   todo 在 plan 获批后分解,非首步也非裸奔。
+3. **步骤粒度规范**:步骤太粗则漂移检测形同虚设,太细则精力耗在打卡上。
+   倾向:按"一次验证能覆盖的最大范围"切分。
+4. **状态机阶段权限矩阵**:各阶段放行/拦截哪些工具操作的具体表格。
+5. **独立审查的实现形态**:pi 子进程(新鲜上下文,成本一次模型调用)
+   vs 主上下文自审 vs 混合;reviewer 输出协议。
+6. **熔断器参数**:失败签名重复几次、打回几次升级人工;auto/strict 分级。
+7. **人工闸门默认严格度**:strict / auto / 按任务规模自适应。
+8. **验证命令解析链**:`.pi/loop.json` → 自动探测的顺序与降级路径;
+   无测试项目的验收怎么办。
+9. **意图声明的语言检测与格式 enforcement**:见 02 文档末节开放问题。
+
+## 技术前提(已从 pi 源码核实)
+
+- pi 上游无内置 todo 系统,宿主 todo 状态对扩展不可见 → 插件自带 ledger。
+- 扩展机制:`tool_call` 可拦截/修改/阻止工具调用;`before_agent_start`
+  可通过 `systemPromptOptions.sections` 增量注入动态提示(缓存友好);
+  `pi.exec` 可亲自执行验证命令;`agent_before_settle` 可阻止收工;
+  `session_before_compact` 可定制压缩内容;`pi.appendEntry` 持久化状态;
+  子进程 `pi --mode json --no-session --tools ...` 可起隔离审查 agent。

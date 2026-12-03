@@ -1,0 +1,136 @@
+/**
+ * pi-loop-coding — core data model (ORIGINAL, policy layer).
+ *
+ * The hierarchy: goal -> todos -> evidence. See docs/design/04, 05.
+ * No orphan todos: every todo belongs to the active goal.
+ */
+
+/** Verification method tags — every acceptance criterion MUST carry one. */
+export type CriterionKind = "machine" | "review" | "human";
+
+export interface Criterion {
+	/** 1-based index within the goal, stable across amendments. */
+	n: number;
+	kind: CriterionKind;
+	/** Natural-language criterion text, as the user understands it. */
+	text: string;
+	/**
+	 * For machine criteria: the named test case or output substring that
+	 * verify output must contain (in addition to exit 0). Optional.
+	 */
+	proof?: string;
+}
+
+export interface CriterionAmendment {
+	at: number; // mutationSeq at time of amendment
+	ts: string; // ISO timestamp
+	what: string; // what changed
+	why: string; // mandatory explicit reason
+}
+
+export type GoalStatus = "draft" | "active" | "completed" | "abandoned";
+
+export interface Goal {
+	id: number;
+	title: string;
+	/** Restated requirement — what the user actually asked, in their words. */
+	requirement: string;
+	criteria: Criterion[];
+	/** Frozen at activation; later changes are amendments (logged). */
+	criteriaFrozen: boolean;
+	amendments: CriterionAmendment[];
+	/** Resolved verify command for machine criteria, e.g. ["npm","test"]. */
+	verifyCommand?: string[];
+	status: GoalStatus;
+	createdAt: string;
+	activatedAt?: string;
+	closedAt?: string;
+	/** Mandatory when status === "abandoned". */
+	abandonReason?: string;
+}
+
+/**
+ * Todo step states — five symbols mirroring the file projection:
+ *   [ ] pending  [>] in_progress  [x] completed  [~] voided  [+] rework
+ * Rework is not a status but an origin flag: a rework item is a pending/
+ * in_progress/completed item that was appended after a verify/review failure.
+ */
+export type TodoStatus = "pending" | "in_progress" | "completed" | "voided";
+
+export interface Todo {
+	id: number;
+	goalId: number;
+	text: string;
+	status: TodoStatus;
+	/** True if appended as rework (verify failure / review rejection). */
+	rework: boolean;
+	/** Mandatory when status === "voided" — explicitness in the ledger. */
+	voidReason?: string;
+	createdAt: string;
+	completedAt?: string;
+}
+
+/** One executed verification — produced by pi.exec, never by the model. */
+export interface VerifyEvidence {
+	id: number;
+	goalId: number;
+	command: string[];
+	exitCode: number;
+	/** Tail of combined output, trimmed. */
+	outputTail: string;
+	/** mutationSeq at execution time — freshness anchor. */
+	mutationSeq: number;
+	at: string;
+	truncated: boolean;
+	killed: boolean;
+}
+
+export type Phase =
+	| "intake" // clarifying, drafting the goal
+	| "explore" // read-only reconnaissance
+	| "plan" // decomposing into todos
+	| "implement" // editing allowed
+	| "verify" // running verification
+	| "review" // isolated review (subprocess)
+	| "done";
+
+export interface LoopState {
+	/** Monotonic counter — incremented on every edit/write tool call. */
+	mutationSeq: number;
+	phase: Phase;
+	/** At most one non-closed goal at a time (single active goal rule). */
+	goal?: Goal;
+	todos: Todo[];
+	evidence: VerifyEvidence[];
+	nextGoalId: number;
+	nextTodoId: number;
+	nextEvidenceId: number;
+	/** Count of consecutive verify failures with the same signature. */
+	circuitFailures: number;
+	lastFailureSignature?: string;
+}
+
+export const EMPTY_STATE: LoopState = {
+	mutationSeq: 0,
+	phase: "intake",
+	todos: [],
+	evidence: [],
+	nextGoalId: 1,
+	nextTodoId: 1,
+	nextEvidenceId: 1,
+	circuitFailures: 0,
+};
+
+/** A verify evidence is fresh iff no mutation happened after it. */
+export function isEvidenceFresh(ev: VerifyEvidence, state: LoopState): boolean {
+	return ev.mutationSeq === state.mutationSeq && ev.exitCode === 0;
+}
+
+/** Trivial failure signature for circuit-breaking (normalized output tail). */
+export function failureSignature(outputTail: string): string {
+	return outputTail
+		.replace(/\d+(\.\d+)?\s*(ms|s|bytes|B)\b/g, "N") // strip volatile numbers
+		.replace(/at\s+[^\n]+/g, "") // strip stack frame locations
+		.trim()
+		.slice(0, 500);
+}

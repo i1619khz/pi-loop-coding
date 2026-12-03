@@ -1,0 +1,134 @@
+/**
+ * ADAPTED from @juicesharp/rpiv-todo state/replay.ts (MIT License)
+ * Source: https://github.com/juicesharp/rpiv-mono packages/rpiv-todo/state/replay.ts
+ * Harvested 2026-12 for pi-loop-coding. Machinery layer (branch-aware replay);
+ * the state shape and guards are adapted to LoopState.
+ *
+ * Design notes kept from upstream:
+ * - custom entries are authoritative once present; toolResult snapshots are
+ *   the fallback for sessions written before entries existed;
+ * - whole snapshots failing validation are skipped (keep last valid one);
+ * - state is copied on the way out so callers never alias branch data.
+ */
+
+import { EMPTY_STATE, type LoopState } from "./types.ts";
+
+export const STATE_ENTRY_TYPE = "loop-coding-state";
+
+const GOAL_STATUSES = new Set(["draft", "active", "completed", "abandoned"]);
+const TODO_STATUSES = new Set(["pending", "in_progress", "completed", "voided"]);
+const CRITERION_KINDS = new Set(["machine", "review", "human"]);
+const PHASES = new Set(["intake", "explore", "plan", "implement", "verify", "review", "done"]);
+
+const isString = (v: unknown): boolean => typeof v === "string";
+const isInt = (v: unknown): boolean => Number.isSafeInteger(v);
+const optional = (v: unknown, ok: (x: unknown) => boolean): boolean => v === undefined || ok(v);
+
+function isCriterion(v: unknown): boolean {
+	if (!v || typeof v !== "object") return false;
+	const c = v as Record<string, unknown>;
+	return isInt(c.n) && CRITERION_KINDS.has(c.kind as string) && isString(c.text) && optional(c.proof, isString);
+}
+
+function isGoal(v: unknown): boolean {
+	if (!v || typeof v !== "object") return false;
+	const g = v as Record<string, unknown>;
+	return (
+		isInt(g.id) &&
+		isString(g.title) &&
+		isString(g.requirement) &&
+		Array.isArray(g.criteria) &&
+		(g.criteria as unknown[]).every(isCriterion) &&
+		typeof g.criteriaFrozen === "boolean" &&
+		Array.isArray(g.amendments) &&
+		GOAL_STATUSES.has(g.status as string) &&
+		isString(g.createdAt)
+	);
+}
+
+function isTodo(v: unknown): boolean {
+	if (!v || typeof v !== "object") return false;
+	const t = v as Record<string, unknown>;
+	return (
+		isInt(t.id) &&
+		isInt(t.goalId) &&
+		isString(t.text) &&
+		TODO_STATUSES.has(t.status as string) &&
+		typeof t.rework === "boolean" &&
+		isString(t.createdAt)
+	);
+}
+
+function isEvidence(v: unknown): boolean {
+	if (!v || typeof v !== "object") return false;
+	const e = v as Record<string, unknown>;
+	return (
+		isInt(e.id) &&
+		isInt(e.goalId) &&
+		Array.isArray(e.command) &&
+		isInt(e.exitCode) &&
+		isString(e.outputTail) &&
+		isInt(e.mutationSeq) &&
+		isString(e.at)
+	);
+}
+
+/** Defensive whole-snapshot validation: a corrupt snapshot is skipped entire. */
+export function isLoopState(v: unknown): v is LoopState {
+	if (!v || typeof v !== "object") return false;
+	const s = v as Record<string, unknown>;
+	return (
+		isInt(s.mutationSeq) &&
+		PHASES.has(s.phase as string) &&
+		optional(s.goal, isGoal) &&
+		Array.isArray(s.todos) &&
+		(s.todos as unknown[]).every(isTodo) &&
+		Array.isArray(s.evidence) &&
+		(s.evidence as unknown[]).every(isEvidence) &&
+		isInt(s.nextGoalId) &&
+		isInt(s.nextTodoId) &&
+		isInt(s.nextEvidenceId) &&
+		isInt(s.circuitFailures)
+	);
+}
+
+function copyState(s: LoopState): LoopState {
+	return {
+		...s,
+		goal: s.goal
+			? { ...s.goal, criteria: s.goal.criteria.map((c) => ({ ...c })), amendments: [...s.goal.amendments] }
+			: undefined,
+		todos: s.todos.map((t) => ({ ...t })),
+		evidence: s.evidence.map((e) => ({ ...e, command: [...e.command] })),
+	};
+}
+
+interface BranchEntry {
+	type?: string;
+	customType?: string;
+	data?: unknown;
+	message?: { role?: string; toolName?: string; details?: unknown };
+}
+
+/**
+ * Walk the current branch chronologically, last-write-wins.
+ * Custom entries ("loop-coding-state") are authoritative once any exist;
+ * toolResult details of the `loop` tool are the legacy fallback.
+ */
+export function replayFromBranch(ctx: { sessionManager: { getBranch(): Iterable<unknown> } }): LoopState {
+	let fromEntries: LoopState | undefined;
+	let fromToolResults: LoopState | undefined;
+	for (const raw of ctx.sessionManager.getBranch()) {
+		const e = raw as BranchEntry;
+		if (e.type === "custom") {
+			if (e.customType === STATE_ENTRY_TYPE && isLoopState(e.data)) fromEntries = copyState(e.data);
+			continue;
+		}
+		if (e.type !== "message") continue;
+		const msg = e.message;
+		if (msg?.role !== "toolResult" || msg.toolName !== "loop") continue;
+		if (!isLoopState(msg.details)) continue;
+		fromToolResults = copyState(msg.details);
+	}
+	return fromEntries ?? fromToolResults ?? copyState(EMPTY_STATE);
+}
