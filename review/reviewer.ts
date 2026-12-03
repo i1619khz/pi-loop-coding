@@ -112,10 +112,23 @@ export async function runReviewer(
 		"-p",
 		prompt,
 	];
-	// Windows: pi is typically a .cmd shim — route through cmd.exe.
-	const isWin = process.platform === "win32";
-	const cmd = isWin ? "cmd.exe" : "pi";
-	const finalArgs = isWin ? ["/c", "pi", ...args] : args;
+	// Spawn the reviewer as node + the HOST pi's own entry script.
+	// Rationale, hard-won in e2e: routing through cmd.exe on Windows
+	// mangles multi-line arguments (newlines act as command separators) —
+	// the reviewer received only the first prompt line and no criteria.
+	// process.argv[1] inside an extension is the host pi's cli script and
+	// process.execPath is its node — no shell involved at all.
+	// Fallback chain: PI_CLI_PATH env override → argv[1] → bare `pi` (posix).
+	const cliPath = process.env.PI_CLI_PATH || process.argv[1];
+	let cmd: string;
+	let finalArgs: string[];
+	if (cliPath) {
+		cmd = process.execPath;
+		finalArgs = [cliPath, ...args];
+	} else {
+		cmd = "pi";
+		finalArgs = args;
+	}
 	const result = await pi.exec(cmd, finalArgs, { timeout: 300_000, cwd });
 	const output = `${result.stdout}\n${result.stderr}`;
 	return { output, ok: result.code === 0 };
