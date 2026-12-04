@@ -298,6 +298,10 @@ export function reconcileGoal(state: LoopState, opts: { humanConfirmed: number[]
 	if (openTodos.length > 0) blockers.push(`还有 ${openTodos.length} 个 todo 未完成/未作废`);
 	const failed = criteriaResults.filter((r) => r.verdict === "fail");
 	if (failed.length > 0) blockers.push(`${failed.length} 条验收标准判定失败`);
+	const unconfirmed = criteriaResults.filter((r) => r.verdict === "unconfirmed");
+	for (const u of unconfirmed) {
+		if (u.kind === "human") blockers.push(`验收标准 ${u.n} 等人审确认——这条只有用户能判`);
+	}
 
 	return {
 		criteriaResults,
@@ -315,4 +319,122 @@ export function closeGoal(state: LoopState): RuleResult {
 	goal.closedAt = new Date().toISOString();
 	state.phase = "done";
 	return ok;
+}
+
+/**
+ * Settle-gate nudge decision for the no-goal case — pure and testable.
+ *
+ * Habituation rule learned the hard way (the plugin's own dev session got
+ * nudged twice with identical text and the second one was already noise):
+ * the same wording must never repeat. First fire informs; later fires must
+ * escalate with the count, and the count is session-scoped, not per-run —
+ * resetting on every agent_start is exactly what made repeats verbatim.
+ */
+export interface NudgeDecision {
+	fire: boolean;
+	text: string;
+	/** Updated session nudge count to store back. */
+	count: number;
+}
+
+export function decideNoGoalNudge(input: {
+	hasGoal: boolean;
+	mutationSeq: number;
+	/** Session-scoped count of how many times this nudge already fired. */
+	nudgeCount: number;
+}): NudgeDecision {
+	const { hasGoal, mutationSeq, nudgeCount } = input;
+	if (hasGoal || mutationSeq === 0) return { fire: false, text: "", count: nudgeCount };
+	const count = nudgeCount + 1;
+	const text =
+		count === 1
+			? `[loop-coding 提示] 这次会话改了 ${mutationSeq} 次文件,但没有立过 goal。` +
+				`如果是正经开发任务,应该先用 loop create_goal;如果只是随手快改,忽略这条。`
+			: `[loop-coding 提示·第 ${count} 次] 已经提醒过 ${count - 1} 次了:文件修改累计 ${mutationSeq} 次,依然没有 goal。` +
+				`我不会再用同样的话烦你——但请你做个明确的选择:` +
+				`要么 loop create_goal 把这事管起来,要么直接告诉我"这就是随手快改",我记下了就不催了。`;
+	return { fire: true, text, count };
+}
+
+/**
+ * Human-criterion confirmation with presence verification.
+ *
+ * Hard lesson from production: ctx.ui.confirm can resolve without any human
+ * — the first live close of a human criterion passed while the user was
+ * literally asleep. The dialog's resolution is not proof of a person; the
+ * only signal the harness cannot fake cheaply is TIME. Nobody reads an
+ * acceptance criterion, judges it, and clicks in under two seconds.
+ *
+ * Caveat honestly noted: a patient attacker model could stall before
+ * resolving — but the model never resolves these dialogs itself, the host
+ * does, and hosts resolve instantly. Two seconds is the line between
+ * "instant auto-resolution" and "plausibly human".
+ */
+export const MIN_HUMAN_CONFIRM_MS = 2000;
+
+export interface HumanConfirmOutcome {
+	confirmed: boolean;
+	elapsedMs: number;
+	/** True when the dialog resolved suspiciously fast — logged for audit. */
+	hollow: boolean;
+}
+
+export function judgeHumanConfirm(elapsedMs: number, answeredYes: boolean): HumanConfirmOutcome {
+	if (!answeredYes) return { confirmed: false, elapsedMs, hollow: false };
+	const hollow = elapsedMs < MIN_HUMAN_CONFIRM_MS;
+	return { confirmed: !hollow, elapsedMs, hollow };
+}
+
+/** Record a hollow confirmation into the goal's public amendment log. */
+export function logHollowConfirm(state: LoopState, criterionN: number, elapsedMs: number): void {
+	const goal = state.goal;
+	if (!goal) return;
+	goal.amendments.push({
+		at: state.mutationSeq,
+		ts: new Date().toISOString(),
+		what: `验收标准 ${criterionN} 的人审确认在 ${elapsedMs}ms 内被解决,快得不可能是人——视为无效确认`,
+		why: "宿主环境可能自动解决对话框;用时间验证人性,空心确认不计入且公开存档",
+	});
+}
+
+/**
+ * Nonce-recitation challenge — the actual presence proof.
+ *
+ * Design corrected by isolated review (which failed the timing-only scheme,
+ * rightly): elapsed time is forgeable by any host that adds a sleep, and
+ * fast real humans get falsely rejected. A nonce challenge instead exploits
+ * the fact that mindless automation does not know the challenge exists:
+ * it auto-answers empty or canned input, never the right digits.
+ * Threat model honestly scoped: we defend against MINDLESS automation
+ * (the harness's convenience auto-resolution), not a malicious host
+ * determined to parse dialogs — that would need a privileged channel.
+ */
+export function makeNonce(): string {
+	return String(Math.floor(1000 + Math.random() * 9000));
+}
+
+export interface NonceOutcome {
+	confirmed: boolean;
+	/** User typed nothing / cancelled — indeterminate, not an offense. */
+	noAnswer: boolean;
+	/** Typed something wrong — evidence of automation or haste; loggable. */
+	wrongAnswer: boolean;
+}
+
+export function judgeNonceAnswer(input: string | undefined, nonce: string): NonceOutcome {
+	if (input === undefined || input.trim() === "") return { confirmed: false, noAnswer: true, wrongAnswer: false };
+	if (input.trim() === nonce) return { confirmed: true, noAnswer: false, wrongAnswer: false };
+	return { confirmed: false, noAnswer: false, wrongAnswer: true };
+}
+
+/** Record a wrong nonce answer into the goal's public amendment log. */
+export function logNonceFailure(state: LoopState, criterionN: number, typed: string): void {
+	const goal = state.goal;
+	if (!goal) return;
+	goal.amendments.push({
+		at: state.mutationSeq,
+		ts: new Date().toISOString(),
+		what: `验收标准 ${criterionN} 的 nonce 挑战收到错误答案("${typed.slice(0, 20)}")——像是自动应答,不算人审确认`,
+		why: "nonce 复述挑战用于区分真人与自动化:知道挑战内容才能答对;答错说明应答方没有看到对话框内容",
+	});
 }

@@ -17,6 +17,10 @@ import {
 	activateGoal,
 	addTodos,
 	amendCriteria,
+	decideNoGoalNudge,
+	judgeNonceAnswer,
+	logNonceFailure,
+	makeNonce,
 	updateVerifyCommand,
 	closeGoal,
 	completeTodo,
@@ -232,8 +236,12 @@ export default function loopCoding(pi: ExtensionAPI) {
 					if (!goal.criteria.some((c) => c.kind === "review")) return fail("这个 goal 没有 [review] 类标准,不需要隔离审查。");
 					state.phase = "review";
 					const { runReviewer, parseVerdict } = await import("./review/reviewer.ts");
-					const modelEnv = process.env.PI_MODEL;
-					const { output, ok: spawnOk } = await runReviewer(pi, goal, ctx.cwd, modelEnv);
+					// Inherit the HOST session's model — hard-learned: without this
+					// the reviewer subprocess falls to the global default model,
+					// whose auth may be broken, producing zero review output.
+					// ctx.model is a pi-ai Model; provider/id is the --model syntax.
+					const hostModel = ctx.model ? `${ctx.model.provider}/${ctx.model.id}` : process.env.PI_MODEL;
+					const { output, ok: spawnOk } = await runReviewer(pi, goal, ctx.cwd, hostModel);
 					const verdict = parseVerdict(output, goal);
 					recordReview(state, {
 						goalId: goal.id,
@@ -251,7 +259,7 @@ export default function loopCoding(pi: ExtensionAPI) {
 						return done(`✅ review 通过。注意:此后任何文件修改都会让本次 review 过期。`);
 					}
 					const notes = verdict.perCriterion.filter((p) => p.verdict === "fail").map((p) => `  ${p.n}. ${p.note}`).join("\n");
-					return done(`❌ review 未通过,问题:\n${notes}\n修复后需要重新 verify 并重新 review。`);
+					return done(`❌ review 未通过,问题:\n${notes}\n修复后需要重新 verify 并重新 review。\n审查员输出尾部(诊断用):\n${verdict.rawTail.slice(-500)}`);
 				}
 				case "reconcile": {
 					const report = reconcileGoal(state, { humanConfirmed: [] });
@@ -273,16 +281,31 @@ export default function loopCoding(pi: ExtensionAPI) {
 					// per criterion. Non-interactive: they stay unconfirmed, which
 					// blocks closure and surfaces honestly in the report.
 					const humanConfirmed: number[] = [];
+					const hollowNotes: string[] = [];
 					const goal0 = state.goal;
 					if (goal0 && ctx.hasUI) {
 						for (const c of goal0.criteria.filter((c) => c.kind === "human")) {
-							const yes = await ctx.ui.confirm("验收确认", `验收标准 ${c.n}:${c.text}\n\n这条只有你能判定,确认满足了吗?`);
-							if (yes) humanConfirmed.push(c.n);
+							// Presence proof via nonce recitation: mindless automation
+							// cannot answer what it cannot see. Timing kept as an
+							// auxiliary signal (instant correct answers are suspect
+							// but not disqualifying — the nonce is the proof).
+							const nonce = makeNonce();
+							const input = await ctx.ui.input(
+								`人审·标准 ${c.n}:${c.text} —— 确认满足就输入数字 ${nonce}`,
+								`输入 ${nonce} 表示确认;别的或留空视为未确认`,
+							);
+							const outcome = judgeNonceAnswer(input, nonce);
+							if (outcome.confirmed) humanConfirmed.push(c.n);
+							if (outcome.wrongAnswer) {
+								logNonceFailure(state, c.n, input ?? "");
+								hollowNotes.push(`标准 ${c.n} 的 nonce 挑战答错了(不像人在操作)——不算数,已存档`);
+							}
 						}
 					}
 					const report = reconcileGoal(state, { humanConfirmed });
 					if (!report.canClose) {
-						return fail(`验收没全过,不能关闭:\n${report.blockers.map((b) => `- ${b}`).join("\n")}\n先解决这些问题,再 close_goal。`);
+						const hollowPart = hollowNotes.length ? `\n空心确认记录:\n${hollowNotes.map((h) => `- ${h}`).join("\n")}\n` : "\n";
+						return fail(`验收没全过,不能关闭:\n${report.blockers.map((b) => `- ${b}`).join("\n")}${hollowPart}先解决这些问题,再 close_goal。`);
 					}
 					const r = closeGoal(state);
 					if (!r.ok) return fail(r.error);
@@ -395,6 +418,9 @@ export default function loopCoding(pi: ExtensionAPI) {
 	// and the next run's goal anchor will surface it again.
 	const MAX_NUDGES = 2;
 	let nudgesThisRun = 0;
+	// Session-scoped: deliberately NOT reset on agent_start — resetting per
+	// run is what made identical nudges resurrect every turn.
+	let noGoalNudgeCount = 0;
 	pi.on("agent_start", async () => {
 		nudgesThisRun = 0;
 	});
@@ -432,19 +458,23 @@ export default function loopCoding(pi: ExtensionAPI) {
 		}
 
 		// Case 2: mutations happened but no goal was ever created — the model
-		// did unstructured work entirely outside the loop. Nudge once to
-		// surface it; do not force (the user may have wanted a quick hack).
-		if (!goal && state.mutationSeq > 0 && nudgesThisRun === 0) {
-			nudgesThisRun++;
+		// did unstructured work entirely outside the loop. Session-scoped,
+		// escalating, never verbatim-repeating (habituation: identical text
+		// the second time is noise, and noise trains ignoring).
+		const decision = decideNoGoalNudge({
+			hasGoal: !!goal,
+			mutationSeq: state.mutationSeq,
+			nudgeCount: noGoalNudgeCount,
+		});
+		if (decision.fire) {
+			noGoalNudgeCount = decision.count;
 			return {
 				entries: [
 					...event.entries,
 					{
 						type: "custom_message" as const,
 						customType: "loop-coding-settle-gate",
-						content:
-							`[loop-coding 提示] 这次会话改了 ${state.mutationSeq} 次文件,但没有立过 goal。` +
-							`如果是正经开发任务,应该先用 loop create_goal;如果只是随手快改,忽略这条。`,
+						content: decision.text,
 						display: false,
 					},
 				],
