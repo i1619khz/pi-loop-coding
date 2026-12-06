@@ -46,13 +46,26 @@ export interface JargonHit {
 }
 
 /**
- * Scan assistant-visible text for jargon. Returns hits in first-appearance
- * order, one per distinct word. Pure and exported for tests.
+ * Mask quoted spans before scanning: words inside 「」""'' or “” are
+ * citations, not usage — quoting the rule book to a user is exactly how the
+ * mechanism explains itself, and the gate firing on that is the false
+ * positive we watched happen live. Indices are preserved by replacing with
+ * spaces, so hit positions still point at the original text.
+ */
+export function maskCitations(text: string): string {
+	return text.replace(/「[^」]*」|"[^"]*"|'[^']*'|“[^”]*”/g, (m) => " ".repeat(m.length));
+}
+
+/**
+ * Scan assistant-visible text for jargon. Citations are exempt; only bare
+ * usage counts. Returns hits in first-appearance order, one per distinct
+ * word. Pure and exported for tests.
  */
 export function scanJargon(text: string): JargonHit[] {
 	const hits: JargonHit[] = [];
+	const masked = maskCitations(text);
 	for (const word of JARGON_WORDS) {
-		const index = text.indexOf(word);
+		const index = masked.indexOf(word);
 		if (index === -1) continue;
 		const start = Math.max(0, index - 12);
 		const end = Math.min(text.length, index + word.length + 12);

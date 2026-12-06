@@ -26,10 +26,26 @@ test("speech gate nudge text names the words and is itself plain", () => {
 	const nudge = composeJargonNudge(scanJargon("这事要拉通一下"));
 	assert.ok(nudge.includes("拉通"), "names the offending word");
 	assert.ok(nudge.includes("重说"), "demands restatement");
-	// the nudge itself must be jargon-free outside citations — 「...」 quotes
-	// mention the word, they don't use it; strip them before rescanning
-	const uncited = nudge.replace(/「[^」]*」/g, "");
-	assert.equal(scanJargon(uncited).length, 0, "nudge text must be jargon-free apart from citations");
+	// the nudge itself must scan clean — citations are now exempt inside
+	// scanJargon itself, so the raw text should pass as-is
+	assert.equal(scanJargon(nudge).length, 0, "nudge text is citation-only, scans clean");
+});
+
+test("citation exemption — quoted jargon is not usage", () => {
+	// the live false positive: quoting the rulebook back to the user
+	const quote = "规矩里不许用这些词:「赋能」「拉通」,说了要重说。";
+	assert.equal(scanJargon(quote).length, 0, "cited words are exempt");
+	// but the same words bare are still usage
+	assert.ok(scanJargon("我们要赋能团队,拉通各方").length >= 1, "bare usage still hits");
+	// mixed: cited one exempt, bare one hits
+	const mixed = scanJargon("「赋能」这个词不许用,所以我们不能拉通。");
+	assert.deepEqual(mixed.map((h) => h.word), ["拉通"]);
+});
+
+test("citation exemption — straight and curly quotes count as citation too", () => {
+	assert.equal(scanJargon("所谓\"组合拳\"就是指这个").length, 0);
+	assert.equal(scanJargon("所谓“一站式”就是指那个").length, 0);
+	assert.equal(scanJargon("组合拳本身出现没有引号").length, 1, "bare still hits");
 });
 
 test("collectAssistantSpeech — only assistant text after the last user message", () => {
