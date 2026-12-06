@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { collectAssistantSpeech, composeInputRefusal, composeJargonNudge, composeSpeechPrompt, jargonLedgerDetails, scanJargon, scanJargonFields } from "./lint.ts";
+import { collectAssistantSpeech, composeInputRefusal, composeJargonNudge, composeSpeechPrompt, jargonLedgerDetails, scanJargon, scanJargonFields } from "../src/speech/lint.ts";
 import { readFileSync } from "node:fs";
 
 test("jargon detector hits curated words with context", () => {
@@ -121,9 +121,11 @@ test("speech prompt — shuorenhua principles present: essence-first, anti-coina
 });
 
 test("editing discipline prompt — present, names the rule, stays short", () => {
-	const src = readFileSync("index.ts", "utf-8");
+	// after the index.ts split, prompt sections live in prompt-sections.ts —
+	// the test's loyalty is to the RULE existing, not to which file houses it
+	const src = readFileSync("src/prompt-sections.ts", "utf-8");
 	const marker = 'sections["loop-coding-editing"]';
-	assert.ok(src.includes(marker), "editing section is wired into index.ts");
+	assert.ok(src.includes(marker), "editing section is wired into the prompt sections module");
 	assert.ok(src.includes("never write files"), "the actual prohibition is in the text");
 	// the whole injected block must stay small — a sermon about restraint
 	// that wastes prompt budget is self-refuting
@@ -135,9 +137,9 @@ test("editing discipline prompt — present, names the rule, stays short", () =>
 test("speech prompt section — short enough to ride the cache diff", () => {
 	// the injected rule must stay small: volatile sections cost cache, and a
 	// sermon about brevity that isn't brief is self-refuting
-	const src = readFileSync("index.ts", "utf-8");
+	const src = readFileSync("src/prompt-sections.ts", "utf-8");
 	const marker = 'sections["loop-coding-speech"]';
-	assert.ok(src.includes(marker), "speech section is wired into index.ts");
+	assert.ok(src.includes(marker), "speech section is wired into the prompt sections module");
 	assert.ok(src.includes("composeSpeechPrompt"), "prompt assembly is the shared pure function");
 });
 

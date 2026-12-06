@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { composeIntentPrefix, wrapRenderCall } from "./wrap.ts";
+import { composeIntentPrefix, wrapRenderCall } from "../src/intent/wrap.ts";
 import { Text } from "@earendil-works/pi-tui";
 
 function fakeTheme() {
@@ -31,14 +31,14 @@ test("fallback renders intent when original renderer missing — never crashes",
 });
 
 test("renderer resolver passes non-intent tools through untouched", async () => {
-	const { intentRendererResolver } = await import("./wrap.ts");
+	const { intentRendererResolver } = await import("../src/intent/wrap.ts");
 	const base = { renderCall: "base-call", renderResult: "base-result" };
 	const out = intentRendererResolver("grep", () => base as never);
 	assert.equal(out, base, "non-intent tools get exactly what the chain gave");
 });
 
 test("renderer resolver wraps both renderers — renderCall stacks intent, renderResult passes behavior", async () => {
-	const { intentRendererResolver } = await import("./wrap.ts");
+	const { intentRendererResolver } = await import("../src/intent/wrap.ts");
 	const baseCall = () => null;
 	const baseResult = () => null;
 	const out = intentRendererResolver("read", () => ({ renderCall: baseCall, renderResult: baseResult }) as never)!;
@@ -47,7 +47,7 @@ test("renderer resolver wraps both renderers — renderCall stacks intent, rende
 });
 
 test("renderer resolver survives empty chain — intent still renders", async () => {
-	const { intentRendererResolver } = await import("./wrap.ts");
+	const { intentRendererResolver } = await import("../src/intent/wrap.ts");
 	const out = intentRendererResolver("bash", () => undefined)!;
 	assert.ok(out?.renderCall, "no downstream still yields a renderer");
 	const rendered = (out!.renderCall as Function)({ i: "跑测试", command: "npm test" }, fakeTheme(), {});
@@ -55,7 +55,7 @@ test("renderer resolver survives empty chain — intent still renders", async ()
 });
 
 test("repaint cycle survives — downstream never sees our VStack as lastComponent", async () => {
-	const { intentRendererResolver } = await import("./wrap.ts");
+	const { intentRendererResolver } = await import("../src/intent/wrap.ts");
 	// Faithful imitation of the built-in bash renderer: reuses lastComponent via setText.
 	const builtInLike = {
 		renderCall: (args: Record<string, unknown>, theme: ReturnType<typeof fakeTheme>, context: { lastComponent?: any }) => {
@@ -82,7 +82,7 @@ test("repaint cycle survives — downstream never sees our VStack as lastCompone
 });
 
 test("renderResult behavior preserved — content passes through, lastComponent firewalled", async () => {
-	const { intentRendererResolver } = await import("./wrap.ts");
+	const { intentRendererResolver } = await import("../src/intent/wrap.ts");
 	let sawLastComponent: unknown = "sentinel";
 	const baseResult = (_r: unknown, _o: unknown, _t: unknown, context: { lastComponent?: unknown }) => {
 		sawLastComponent = context.lastComponent;

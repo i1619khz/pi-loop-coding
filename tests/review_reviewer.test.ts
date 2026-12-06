@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { buildReviewPrompt } from "./reviewer.ts";
-import type { Goal } from "../state/types.ts";
+import { buildReviewPrompt } from "../src/review/reviewer.ts";
+import type { Goal } from "../src/state/types.ts";
 
 function fakeGoal(overrides: Partial<Goal> = {}): Goal {
 	return {

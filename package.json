@@ -5,6 +5,9 @@
   "type": "module",
   "license": "MIT",
   "private": true,
+  "pi": {
+    "extensions": ["src/index.ts"]
+  },
   "scripts": {
     "typecheck": "tsc --noEmit"
   },

@@ -29,7 +29,7 @@ if (tsc.code !== 0) {
 
 // 2. unit tests (node ≥22 runs .ts natively with type stripping) — ALL test
 // files, not just one: a suite that silently skips files is false evidence.
-const test = run("node", ["--test", join("state", "store.test.ts"), join("state", "git.test.ts"), join("review", "reviewer.test.ts"), join("persist", "projection.test.ts"), join("intent", "wrap.test.ts"), join("render", "loop-render.test.ts"), join("speech", "lint.test.ts")]);
+const test = run("node", ["--test", join("tests", "state_store.test.ts"), join("tests", "state_git.test.ts"), join("tests", "review_reviewer.test.ts"), join("tests", "persist_projection.test.ts"), join("tests", "intent_wrap.test.ts"), join("tests", "render_loop-render.test.ts"), join("tests", "speech_lint.test.ts")]);
 process.stdout.write(test.out);
 if (test.code !== 0) {
 	console.error("tests failed");
@@ -61,6 +61,32 @@ if (log.code !== 0) {
 		failed = true;
 	} else {
 		console.log(`commit messages conform: all ${subjects.length} pass`);
+	}
+}
+
+// 4. structure conformity — sources under src/, tests under tests/, nothing
+// stray at the root. Named output so acceptance proofs can anchor on it.
+{
+	const fs = await import("node:fs");
+	const rootEntries = fs.readdirSync(root);
+	const badSources = rootEntries.filter((e) => e.endsWith(".ts") && e !== "src");
+	const strayTests = [];
+	function walk(dir, rel) {
+		for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+			if (e.name === "node_modules" || e.name === ".git") continue;
+			const p = join(rel, e.name);
+			if (e.isDirectory()) walk(join(dir, e.name), p);
+			else if (e.name.endsWith(".test.ts") && !rel.startsWith("tests")) strayTests.push(p);
+		}
+	}
+	walk(root, "");
+	if (badSources.length > 0 || strayTests.length > 0) {
+		console.error("structure violations:");
+		for (const b of badSources) console.error(`  ✘ source at root: ${b}`);
+		for (const s of strayTests) console.error(`  ✘ test outside tests/: ${s}`);
+		failed = true;
+	} else {
+		console.log("structure conforms: sources in src/, tests in tests/, root clean");
 	}
 }
 

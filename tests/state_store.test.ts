@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import * as store from "./store.ts";
-import { decideNoGoalNudge, judgeHumanConfirm, judgeNonceAnswer, logNonceFailure, splitBlockersByOwner } from "./store.ts";
-import { EMPTY_STATE, type LoopState } from "./types.ts";
+import * as store from "../src/state/store.ts";
+import { decideNoGoalNudge, judgeHumanConfirm, judgeNonceAnswer, logNonceFailure, splitBlockersByOwner } from "../src/state/store.ts";
+import { EMPTY_STATE, type LoopState } from "../src/state/types.ts";
 
 function freshState(): LoopState {
 	return { ...EMPTY_STATE, todos: [], evidence: [] };
@@ -187,8 +187,8 @@ test("nonce failure becomes public record in amendments", () => {
 // rpiv-todo merge: reducer machinery with our policy
 // ---------------------------------------------------------------------------
 
-import { applyTodoMutation, isTransitionValid } from "./todo-reducer.ts";
-import { detectCycle } from "./task-graph.ts";
+import { applyTodoMutation, isTransitionValid } from "../src/state/todo-reducer.ts";
+import { detectCycle } from "../src/state/task-graph.ts";
 import { readFileSync } from "node:fs";
 
 function goalState(): LoopState {
@@ -281,8 +281,8 @@ test("void requires a reason — silent disappearance is the one illegal act", (
 });
 
 test("provenance headers on copied files — attribution is part of the machine", () => {
-	const tg = readFileSync(new URL("./task-graph.ts", import.meta.url), "utf-8");
-	const tr = readFileSync(new URL("./todo-reducer.ts", import.meta.url), "utf-8");
+	const tg = readFileSync(new URL("../src/state/task-graph.ts", import.meta.url), "utf-8");
+	const tr = readFileSync(new URL("../src/state/todo-reducer.ts", import.meta.url), "utf-8");
 	assert.match(tg, /Copied from @juicesharp\/rpiv-todo \(MIT\)/);
 	assert.match(tg, /copied 2026-12-03/);
 	assert.match(tr, /Adapted from @juicesharp\/rpiv-todo \(MIT\)/);
@@ -302,7 +302,7 @@ test("in_progress exclusivity survives the reducer rewrite", () => {
 // Settle gate: signature-scoped nudge counting
 // ---------------------------------------------------------------------------
 
-import { decideSettleNudge, initialSettleNudge } from "./store.ts";
+import { decideSettleNudge, initialSettleNudge } from "../src/state/store.ts";
 
 test("same blocker signature nudges at most twice, then silence", () => {
 	let s = initialSettleNudge();
@@ -340,7 +340,7 @@ test("resolution clears the record — a recurrence is a new problem", () => {
 });
 
 test("branch mode commit hint fires only when branch-mode active and tree dirty", async () => {
-	const { branchModeCommitHint } = await import("./store.ts");
+	const { branchModeCommitHint } = await import("../src/state/store.ts");
 	const s = () => {
 		const st = freshState();
 		st.goal = {

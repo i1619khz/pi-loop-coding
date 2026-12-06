@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { renderGoalBlock } from "./projection.ts";
-import { EMPTY_STATE, type Goal, type LoopState } from "../state/types.ts";
+import { renderGoalBlock } from "../src/persist/projection.ts";
+import { EMPTY_STATE, type Goal, type LoopState } from "../src/state/types.ts";
 
 function freshState(): LoopState {
 	return { ...EMPTY_STATE, todos: [], evidence: [] };

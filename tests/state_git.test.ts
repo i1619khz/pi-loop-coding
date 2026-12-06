@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createBranch, createCommit, gitStatus, goalBranchName, mergeBase, validateCommitMessage, type GitExec } from "./git.ts";
+import { createBranch, createCommit, gitStatus, goalBranchName, mergeBase, validateCommitMessage, type GitExec } from "../src/state/git.ts";
 
 /** Real git via execFile — tests exercise the actual binary, not a mock. */
 const realExec: GitExec = async (cmd, args, cwd) => {
