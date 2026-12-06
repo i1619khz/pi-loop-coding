@@ -40,7 +40,7 @@ import { projectToFile } from "./persist/projection.ts";
 import { createBranch, createCommit, gitStatus, goalBranchName, mergeBase, type GitExec } from "./state/git.ts";
 import { intentPromptGuideline, intentRendererResolver, registerIntentWrappedTools } from "./intent/wrap.ts";
 import { loopToolRendererResolver } from "./render/loop-render.ts";
-import { collectAssistantSpeech, composeJargonNudge, jargonLedgerDetails, scanJargon } from "./speech/lint.ts";
+import { collectAssistantSpeech, composeJargonNudge, composeSpeechPrompt, jargonLedgerDetails, scanJargon } from "./speech/lint.ts";
 
 export default function loopCoding(pi: ExtensionAPI) {
 	/** Minimal git runner over pi.exec — never shell, never mutating beyond checkout -b. */
@@ -457,15 +457,11 @@ export default function loopCoding(pi: ExtensionAPI) {
 		// Plain-speech rule — short and fixed, so it rides the cache-friendly
 		// section diff for free. The gate is the hard part; this is the cheap
 		// first layer that keeps most jargon from being typed at all.
-		sections["loop-coding-speech"] =
-			"<speech>\n" +
-			// Every banned word wears 「」 in the rulebook itself: the text then
-			// demonstrates citation format, and quoting it verbatim satisfies the
-			// gate's citation exemption — otherwise restating the rules is itself
-			// an offense, which we watched happen live twice.
-			"对用户说话用平常中文。不许用这些词:「抓手」「赋能」「拉通」「颗粒度」「组合拳」「心智」「痒点」「引爆」「操盘」「一站式」。" +
-			"想说这类词时,换成具体说法:不说「对齐」说「核对成一样」,不说「落地」说「做出来用」。说完前会有人检查,说了要重说。\n" +
-			"</speech>";
+		// Plain-speech rule, user-redesigned: the static part stays tiny — a
+		// principle, not the word list. The list itself is data (speech/lint.ts)
+		// the scanner already uses; words get named here only after actual use,
+		// collected by the message_end memo below. No offense, zero cost.
+		sections["loop-coding-speech"] = composeSpeechPrompt([...jargonMemo]);
 		// Editing discipline — prevention layer only (user decision: no hard
 		// interception). Edit tool batches multiple disjoint changes in one call;
 		// scripts through bash are read-only by rule. Both texts stay short and
@@ -548,11 +544,23 @@ export default function loopCoding(pi: ExtensionAPI) {
 	let settleNudges = initialSettleNudge();
 	let jargonNudges = initialSettleNudge();
 	let jargonHitTotal = 0;
+	// Words the assistant actually used, collected at message_end. The memo
+	// feeds the dynamic prompt warning — words get named only after real use.
+	const jargonMemo = new Set<string>();
 	// Session-scoped: deliberately NOT reset on agent_start — resetting per
 	// run is what made identical nudges resurrect every turn.
 	let noGoalNudgeCount = 0;
 	pi.on("agent_start", async () => {
 		nudgesThisRun = 0;
+	});
+
+	pi.on("message_end", async (event) => {
+		const msg = event.message as { role?: string; content?: unknown };
+		if (msg?.role !== "assistant") return undefined;
+		const speech = collectAssistantSpeech([msg]);
+		if (!speech) return undefined;
+		for (const hit of scanJargon(speech)) jargonMemo.add(hit.word);
+		return undefined;
 	});
 
 	pi.on("agent_before_settle", async (event) => {

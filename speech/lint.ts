@@ -119,6 +119,24 @@ export function collectAssistantSpeech(messages: Array<{ role?: string; content?
 }
 
 /**
+ * The prompt section text: a fixed short principle plus, only after actual
+ * use, the names of the words the assistant has been caught using. The word
+ * list itself is data for the scanner — injecting it wholesale would charge
+ * every turn for a maybe-never event; naming-after-use charges only real
+ * offenders, and names them precisely. Pure and exported for tests.
+ */
+export function composeSpeechPrompt(memoWords: readonly string[]): string {
+	const memo = memoWords.length > 0 ? `你之前说过这些违禁词:${memoWords.map((w) => `「${w}」`).join("")},别再说。` : "";
+	return (
+		"<speech>\n" +
+		"对用户说话要用平常中文,说人话——具体、直白、少用听着唬人的词。" +
+		memo +
+		"说完前会有人检查,说了违禁词要重说。\n" +
+		"</speech>"
+	);
+}
+
+/**
  * Ledger payload for one jargon interception — what lands in the entry's
  * details, queryable when anyone asks "how often does this thing still talk
  * cant". Pure and exported for tests.

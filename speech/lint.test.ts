@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { collectAssistantSpeech, composeJargonNudge, jargonLedgerDetails, scanJargon } from "./lint.ts";
+import { collectAssistantSpeech, composeJargonNudge, composeSpeechPrompt, jargonLedgerDetails, scanJargon } from "./lint.ts";
 import { readFileSync } from "node:fs";
 
 test("jargon detector hits curated words with context", () => {
@@ -73,6 +73,19 @@ test("collectAssistantSpeech — earlier turns are out of scope", () => {
 	assert.ok(speech.includes("刚说的"));
 });
 
+test("speech prompt — word list absent until offense, named precisely after", () => {
+	// no offense: the list costs nothing — not one banned word appears
+	const clean = composeSpeechPrompt([]);
+	assert.equal(scanJargon(clean).length, 0, "clean prompt is jargon-free even bare-scanned");
+	assert.ok(!clean.includes("抓手"), "no offense no list — zero cost for maybe-never events");
+	assert.ok(clean.includes("说人话"), "the plain-speech principle is always there");
+	// after offense: the exact words get named, citations-quoted so the
+	// prompt itself would survive the scanner
+	const warned = composeSpeechPrompt(["赋能", "拉通"]);
+	assert.ok(warned.includes("「赋能」") && warned.includes("「拉通」"), "offending words named after use");
+	assert.equal(scanJargon(warned).length, 0, "warning cites rather than uses");
+});
+
 test("editing discipline prompt — present, names the rule, stays short", () => {
 	const src = readFileSync("index.ts", "utf-8");
 	const marker = 'sections["loop-coding-editing"]';
@@ -91,10 +104,7 @@ test("speech prompt section — short enough to ride the cache diff", () => {
 	const src = readFileSync("index.ts", "utf-8");
 	const marker = 'sections["loop-coding-speech"]';
 	assert.ok(src.includes(marker), "speech section is wired into index.ts");
-	// the rulebook itself must cite its banned words in 「」 — verbatim
-	// quotation of the rules must satisfy the citation exemption, or the
-	// gate punishes the mechanism for explaining itself (seen live twice)
-	assert.ok(src.includes("「抓手」"), "banned words wear quotes in the rulebook");
+	assert.ok(src.includes("composeSpeechPrompt"), "prompt assembly is the shared pure function");
 });
 
 test("speech ledger — interception details carry words and running total", () => {
