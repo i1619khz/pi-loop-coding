@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import * as store from "./store.ts";
-import { decideNoGoalNudge, judgeHumanConfirm, judgeNonceAnswer, logNonceFailure } from "./store.ts";
+import { decideNoGoalNudge, judgeHumanConfirm, judgeNonceAnswer, logNonceFailure, splitBlockersByOwner } from "./store.ts";
 import { EMPTY_STATE, type LoopState } from "./types.ts";
 
 function freshState(): LoopState {
@@ -81,6 +81,26 @@ test("unconfirmed human in blockers — close failure must name what's missing",
 	const report = store.reconcileGoal(state, { humanConfirmed: [] });
 	assert.equal(report.canClose, false);
 	assert.ok(report.blockers.some((b) => b.includes("human confirmation")), `blockers must mention human confirmation, got: ${JSON.stringify(report.blockers)}`);
+});
+
+test("blocker ownership — human-confirmation blockers are the user's clock, not mine", () => {
+	const { mine, users } = splitBlockersByOwner([
+		"no fresh all-green verify record (no edits allowed after verify)",
+		"criterion 5 awaits human confirmation — only the user can judge this one",
+	]);
+	assert.equal(mine.length, 1, "verify is my work");
+	assert.equal(users.length, 1, "human confirmation is the user's clock");
+	assert.ok(users[0].includes("criterion 5"));
+});
+
+test("blocker ownership — pure human-pending means the gate stays silent", () => {
+	// the live-fire case: goal fully verified, only the human vote missing —
+	// nothing the assistant can do, so nothing to nag about
+	const { mine, users } = splitBlockersByOwner([
+		"criterion 5 awaits human confirmation — only the user can judge this one",
+	]);
+	assert.equal(mine.length, 0, "nothing actionable — no nudge, no pressure");
+	assert.equal(users.length, 1);
 });
 
 test("hollow confirm logged — the hollow event becomes public record", () => {

@@ -472,6 +472,26 @@ export function initialSettleNudge(): SettleNudgeState {
  * null signature means "no active blockers this turn" — the record clears,
  * because a recurrence after resolution is a NEW problem, not repetition.
  */
+/**
+ * Split blockers into mine and the user's. The settle gate exists to stop
+ * ME from abandoning work I can still finish — unrun verifies, open todos.
+ * But "awaiting human confirmation" is the user's clock, not my work:
+ * nagging me about it pressures me into shortcut-seeking (the exact haste
+ * that once produced sloppy scripted batch edits here), and it can't make
+ * the user appear any faster. Pressure doesn't produce quality; it produces
+ * pressure-evasion. The gate filters these out — the ledger still shows
+ * them in reconcile output, they just don't block my settling.
+ */
+export function splitBlockersByOwner(blockers: string[]): { mine: string[]; users: string[] } {
+	const mine: string[] = [];
+	const users: string[] = [];
+	for (const b of blockers) {
+		if (/awaits human confirmation/.test(b)) users.push(b);
+		else mine.push(b);
+	}
+	return { mine, users };
+}
+
 export function decideSettleNudge(
 	state: SettleNudgeState,
 	signature: string | null,

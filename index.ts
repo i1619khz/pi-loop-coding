@@ -34,6 +34,7 @@ import {
 	startTodo,
 	voidTodo,
 	branchModeCommitHint,
+	splitBlockersByOwner,
 } from "./state/store.ts";
 import { type Criterion, EMPTY_STATE, type LoopState } from "./state/types.ts";
 import { projectToFile } from "./persist/projection.ts";
@@ -616,12 +617,18 @@ Discipline: this tool only acts when explicitly called, never auto-commits; the 
 		// Case 1: active goal that hasn't been reconciled closed.
 		if (goal?.status === "active") {
 			const report = reconcileGoal(state, { humanConfirmed: [] });
-			if (!report.canClose) {
-				const signature = report.blockers.join("|");
+			// The gate's reach ends where my agency ends: blockers that only
+			// the user can resolve (human confirmation) don't block settling.
+			// Nagging about them pressures me into shortcuts and can't hurry
+			// the user — the ledger keeps them visible regardless.
+			const { mine, users } = splitBlockersByOwner(report.blockers);
+			if (!report.canClose && mine.length > 0) {
+				const signature = mine.join("|");
 				const decision = decideSettleNudge(settleNudges, signature);
 				settleNudges = decision.next;
 				if (!decision.fire) return undefined; // said twice already — user owns the clock now
-				const blockersText = report.blockers.map((b) => `- ${b}`).join("\n");
+				const blockersText = mine.map((b) => `- ${b}`).join("\n") +
+					(users.length ? `\n(also waiting on you, no rush — not blocking):\n${users.map((b) => `- ${b}`).join("\n")}` : "");
 				const content =
 					decision.count === 1
 						? `[loop-coding] Can't finish yet: goal "${goal.title}" isn't fully accepted:\n` +
