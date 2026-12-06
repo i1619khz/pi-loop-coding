@@ -52,16 +52,8 @@ export function renderGoalBlock(state: LoopState, goal: Goal): string {
 
 	// Terminal line on the surface: one line, human-readable.
 	if (goal.status === "completed") {
-		// A manual close must read differently from a clean pass on the
-		// surface too — hiding the gap inside the folded details would be
-		// the quiet kind of lie this file exists to prevent.
-		const manual = goal.amendments.find((a) => a.what.includes("closed by the user manually"));
 		lines.push("");
-		if (manual) {
-			lines.push(`> ${goal.closedAt?.slice(11, 16) ?? ""} 由用户手动关闭 —— ${manual.why}`);
-		} else {
-			lines.push(`> ${goal.closedAt?.slice(11, 16) ?? ""} 完成,验收全部通过`);
-		}
+		lines.push(`> ${goal.closedAt?.slice(11, 16) ?? ""} 完成,验收全部通过`);
 	} else if (goal.status === "abandoned") {
 		lines.push("");
 		lines.push(`> ${goal.closedAt?.slice(11, 16) ?? ""} 放弃 —— ${goal.abandonReason}`);

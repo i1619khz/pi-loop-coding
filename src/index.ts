@@ -72,45 +72,30 @@ export default function loopCoding(pi: ExtensionAPI) {
 				ctx.ui.notify("loop-coding:当前无 goal。让模型 create_goal 开始。", "info");
 				return;
 			}
-			// /loop close — the user closes the goal by their own hand, skipping
-			// acceptance. Their authority, their clock; the ledger records what
-			// was still unmet so the close never looks like a clean pass.
+			// /loop close — the user hammers the final nail themselves. The point
+			// is skipping the round-trip through the model (bad network, model
+			// busy, trivial finish), NOT skipping acceptance: the bar is exactly
+			// the same as the model's close_goal. Green means close; anything
+			// missing means the command refuses and says what — no side door
+			// for anyone, user included.
 			if ((args ?? "").trim() === "close") {
 				if (goal.status !== "active") {
 					ctx.ui.notify(`goal 当前状态是 ${goal.status},没什么可关的。`, "warning");
 					return;
 				}
-					const report = reconcileGoal(rt.state, { humanConfirmed: [] });
-				if (report.canClose) {
-					ctx.ui.notify("验收其实全绿了——让模型跑 close_goal 正常关门更好,不用你动手。", "info");
+				const report = reconcileGoal(rt.state, { humanConfirmed: [] });
+				if (!report.canClose) {
+					ctx.ui.notify(
+					`✋ 验收还没全绿,不能关——跟模型关门是同一个标准。差的项:\n${report.blockers.map((b) => `- ${b}`).join("\n")}`,
+						"warning",
+					);
 					return;
 				}
-				const unmet = report.blockers;
-				// Show what is about to close BEFORE closing: the title, the
-				// unfinished steps, the unmet criteria. The user must never have
-				// to trust memory about which goal they are killing.
-				const openTodos = rt.state.todos.filter((t) => t.goalId === goal.id && t.status !== "completed" && t.status !== "voided");
-				const summary = [
-					`goal #${goal.id}「${goal.title}」`,
-					openTodos.length ? `未完成步骤:${openTodos.map((t) => `#${t.id} ${t.text}`).join("; ")}` : "步骤都已完成",
-					`未达标 ${unmet.length} 项:`,
-					...unmet.map((b) => `- ${b}`),
-					"",
-					"关闭后这些未达标项会写进公开记录。确定要关?",
-				].join("\n");
-				const yes = await ctx.ui.confirm("手动关闭 goal", summary);
-				if (!yes) {
-					ctx.ui.notify("没关,goal 还开着。", "info");
-					return;
-				}
-				closeGoal(rt.state, { byUser: true, unmet });
+				closeGoal(rt.state);
 				rt.persist();
 				projectToFile(rt.state, ctx.cwd).catch(() => {});
 				rt.updateWidget(ctx);
-				ctx.ui.notify(
-					`🤚 goal「${goal.title}」由你亲手关闭。未达标的 ${unmet.length} 项已记入公开记录:\n${unmet.map((b) => `- ${b}`).join("\n")}`,
-					"warning",
-				);
+				ctx.ui.notify(`✅ goal「${goal.title}」验收全绿,由你亲手关闭。`, "info");
 				return;
 			}
 			const lines = [
