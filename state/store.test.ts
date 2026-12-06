@@ -280,3 +280,23 @@ test("resolution clears the record — a recurrence is a new problem", () => {
 	assert.equal(d.fire, true);
 	assert.equal(d.count, 1);
 });
+
+test("branch mode commit hint fires only when branch-mode active and tree dirty", async () => {
+	const { branchModeCommitHint } = await import("./store.ts");
+	const s = () => {
+		const st = freshState();
+		st.goal = {
+			id: 1, title: "t", requirement: "r", criteria: [], criteriaFrozen: true, amendments: [],
+			status: "active", createdAt: "", branchMode: true, branchName: "loop/1-t", baseBranch: "main",
+		};
+		return st;
+	};
+	// branch mode commit hint: dirty tree under branch mode → remind
+	assert.ok(branchModeCommitHint(s(), true)?.includes("commit 工具"));
+	// clean tree → silence
+	assert.equal(branchModeCommitHint(s(), false), null);
+	// non-branch mode → silence even when dirty
+	const nb = s();
+	nb.goal!.branchMode = false;
+	assert.equal(branchModeCommitHint(nb, true), null);
+});

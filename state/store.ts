@@ -310,6 +310,18 @@ export function reconcileGoal(state: LoopState, opts: { humanConfirmed: number[]
 	};
 }
 
+/**
+ * Branch mode commit reminder: after completing a step, uncommitted changes
+ * mean the step has no committed shape — verification would refuse them
+ * anyway. Pure decision so the hint is unit-testable.
+ */
+export function branchModeCommitHint(state: LoopState, worktreeDirty: boolean): string | null {
+	if (!state.goal?.branchMode) return null;
+	if (state.goal.status !== "active") return null;
+	if (!worktreeDirty) return null;
+	return "分支模式:这一步的改动还没提交——用 commit 工具提交(message 你自己写),下一步的验证才认它。";
+}
+
 export function closeGoal(state: LoopState): RuleResult {
 	const goal = state.goal;
 	if (!goal || goal.status !== "active") return err("没有 active goal 可关闭。");

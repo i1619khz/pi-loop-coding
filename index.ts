@@ -33,6 +33,7 @@ import {
 	registerMutation,
 	startTodo,
 	voidTodo,
+	branchModeCommitHint,
 } from "./state/store.ts";
 import { type Criterion, EMPTY_STATE, type LoopState } from "./state/types.ts";
 import { projectToFile } from "./persist/projection.ts";
@@ -233,13 +234,9 @@ export default function loopCoding(pi: ExtensionAPI) {
 					if (!r.ok) return fail(r.error);
 					// Branch mode: a step is a commit unit. We remind — never commit
 					// for the user; the message is theirs to write.
-					let hint = "";
-					if (state.goal?.branchMode) {
-						const st = await gitStatus(gitExec, ctx.cwd);
-						if (st.dirty) {
-							hint = `\n💡 分支模式:这一步的改动还没提交——用 commit 工具提交(message 你自己写),下一步的验证才认它。`;
-						}
-					}
+					const st = await gitStatus(gitExec, ctx.cwd);
+					const decision = branchModeCommitHint(state, st.dirty);
+					const hint = decision ? `\n💡 ${decision}` : "";
 					return done(`☑ 步骤 #${params.id} 完成。${hint}`);
 				}
 				case "void_todo": {
