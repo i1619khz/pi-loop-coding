@@ -117,7 +117,12 @@ export function validateCommitMessage(message: string): { ok: true } | { ok: fal
 	}
 	if (!subject) return { ok: false, error: "empty subject — say what the commit does, the type alone isn't the message" };
 	if (subject.length > 50) return { ok: false, error: `subject is ${subject.length} chars, cap is 50 — the detail goes in the body, not the header` };
-	if (/[A-Z]/.test(firstLine)) return { ok: false, error: "no uppercase letters in the header (vue's rule) — lowercase the first line; detail and proper nouns go in the body" };
+	// vue's no-uppercase rule targets Title-Case subjects. Adapted: only the
+	// TYPE and the subject's first letter are policed — proper nouns mid-
+	// subject (README, TypeScript) are legitimate and stay. The intent — no
+	// title-case-opened subjects — is preserved.
+	if (/[A-Z]/.test(type)) return { ok: false, error: `type "${type}" must be lowercase` };
+	if (/^[A-Z]/.test(subject)) return { ok: false, error: "subject must not start with a capital letter (vue's no-title-case rule) — proper nouns mid-subject like README are fine" };
 	return { ok: true };
 }
 

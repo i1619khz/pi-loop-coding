@@ -36,4 +36,32 @@ if (test.code !== 0) {
 	failed = true;
 }
 
+// 3. every commit message in history conforms to conventional commits —
+// the same rules the commit tool enforces, applied to the past. Printed as
+// named output so acceptance proofs can anchor on it.
+const log = run("git", ["log", "--format=%s"]);
+if (log.code !== 0) {
+	console.error("git log failed");
+	failed = true;
+} else {
+	const types = "(?:feat|fix|docs|dx|style|refactor|perf|test|workflow|build|ci|chore|types|wip|release)";
+	const subjects = log.out.split("\n").filter((l) => l.trim());
+	const bad = subjects.filter((s) => {
+		const m = s.match(new RegExp(`^${types}(\\(.+\\))?: (.*)$`));
+		if (!m) return true;
+		if (!m[2] || m[2].length > 50) return true;
+		// same rule as the hook and the plugin: only the subject's opening
+		// letter is policed — proper nouns mid-subject are legitimate
+		if (/^[A-Z]/.test(m[2])) return true;
+		return false;
+	});
+	if (bad.length > 0) {
+		console.error(`commit messages violating the format (${bad.length}):`);
+		for (const b of bad.slice(0, 10)) console.error(`  ✘ ${b}`);
+		failed = true;
+	} else {
+		console.log(`commit messages conform: all ${subjects.length} pass`);
+	}
+}
+
 process.exit(failed ? 1 : 0);

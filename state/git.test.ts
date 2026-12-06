@@ -49,10 +49,12 @@ test("commit format — unknown type is refused with the word list", () => {
 	if (!r.ok) assert.ok(r.error.includes("feat"), "refusal lists the legal types");
 });
 
-test("commit format — vue strictness: no uppercase in the header, 50-char cap", () => {
+test("commit format — vue strictness adapted: opening letter policed, proper nouns mid-subject fine", () => {
 	assert.equal(validateCommitMessage("Fix: capital type").ok, false, "capitalized type fails");
-	assert.equal(validateCommitMessage("fix: Capitalized subject").ok, false, "latin capital in subject fails");
-	assert.equal(validateCommitMessage("fix: typeScript 大写开头也不行").ok, false, "latin capitals anywhere in header fail — chinese chars have no case but latin ones do");
+	assert.equal(validateCommitMessage("fix: Capitalized subject").ok, false, "capital opening the subject fails");
+	assert.equal(validateCommitMessage("fix: TypeScript 开头大写也不行").ok, false, "even a proper noun can't open the subject capitalized — reword it mid-subject");
+	assert.equal(validateCommitMessage("fix: 修 TypeScript 报错").ok, true, "proper noun mid-subject is legitimate");
+	assert.equal(validateCommitMessage("docs: 更新 README 说明").ok, true, "README mid-subject is fine — the rule protects exactly this case");
 	const longSubject = "x".repeat(51);
 	assert.equal(validateCommitMessage(`fix: ${longSubject}`).ok, false, "51 chars is over the cap");
 	assert.equal(validateCommitMessage(`fix: ${"x".repeat(50)}`).ok, true, "50 chars exactly is fine");

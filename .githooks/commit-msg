@@ -1,0 +1,35 @@
+#!/usr/bin/env node
+/**
+ * commit-msg hook — enforces conventional commits on EVERY commit, no matter
+ * who or what runs git: the plugin's commit tool, a hand-typed `git commit`,
+ * or another tool entirely. Same rules as state/git.ts validateCommitMessage
+ * (type from the fixed list, subject ≤ 50 chars, no capital opening the
+ * subject; proper nouns mid-subject are fine). Keep the two in sync.
+ *
+ * Installed via `git config core.hooksPath .githooks` — versioned with the
+ * repo, active the moment the config is set, no copying into .git/hooks.
+ */
+import { readFileSync } from "node:fs";
+
+const TYPES = /^(feat|fix|docs|dx|style|refactor|perf|test|workflow|build|ci|chore|types|wip|release)$/;
+const TYPE_LIST = "feat fix docs dx style refactor perf test workflow build ci chore types wip release";
+
+const msgFile = process.argv[2];
+if (!msgFile) process.exit(0);
+const firstLine = readFileSync(msgFile, "utf-8").trim().split("\n")[0];
+
+function fail(reason) {
+	console.error(`✘ commit rejected — ${reason}`);
+	console.error(`  needed: type(optional-scope): subject, type one of ${TYPE_LIST}`);
+	console.error(`  got:    ${firstLine}`);
+	process.exit(1);
+}
+
+const m = firstLine.match(/^(?:revert: )?([a-z]+)(\(.+\))?: (.*)$/);
+if (!m) fail('bad format — no "type: " prefix');
+const [, type, , subject] = m;
+if (!TYPES.test(type)) fail(`unknown type "${type}"`);
+if (!subject) fail("empty subject");
+if (subject.length > 50) fail(`subject is ${subject.length} chars, cap is 50`);
+if (/^[A-Z]/.test(subject)) fail("subject must not start with a capital letter — proper nouns mid-subject like README are fine");
+process.exit(0);
