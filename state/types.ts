@@ -96,6 +96,14 @@ export interface VerifyEvidence {
 	exitCode: number;
 	/** Tail of combined output, trimmed. */
 	outputTail: string;
+	/**
+	 * Named-proof hits judged at capture time against the FULL output.
+	 * The tail window is too small once the suite grows — proofs scroll out
+	 * while their tests genuinely ran, and post-hoc tail-scanning then
+	 * convicts innocent runs (happened live at 78 tests). The hit verdict is
+	 * a machine judgment frozen into the evidence itself, not a later guess.
+	 */
+	proofHits?: Record<number, boolean>;
 	/** mutationSeq at execution time — freshness anchor. */
 	mutationSeq: number;
 	/** HEAD commit hash at execution time (branch mode) — what exactly was verified. */

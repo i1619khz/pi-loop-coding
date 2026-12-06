@@ -103,6 +103,44 @@ test("blocker ownership — pure human-pending means the gate stays silent", () 
 	assert.equal(users.length, 1);
 });
 
+test("proof capture — hit verdicts are judged against the full output, not the tail window", () => {
+	// the live failure at 78 tests: the proof-bearing test names scrolled
+	// out of the 4000-char tail while genuinely passing — post-hoc scanning
+	// convicted an innocent green run
+	const state = structuredClone(EMPTY_STATE);
+	store.createGoal(state, "g", "r");
+	store.activateGoal(state, [
+		{ n: 1, kind: "machine", text: "a", proof: "jargon detector" },
+		{ n: 2, kind: "machine", text: "b", proof: "speech gate" },
+		{ n: 3, kind: "machine", text: "c" },
+	], ["node", "x"]);
+	// full output has the proofs at the top; the tail is filler that pushed them out
+	const filler = "x".repeat(5000);
+	const full = `✔ jargon detector passes\n✔ speech gate passes\n${filler}`;
+	const tailOnly = full.slice(-4000);
+	assert.ok(!tailOnly.includes("jargon detector"), "setup: proofs must be outside the tail, reproducing the live case");
+	store.recordEvidence(state, { command: ["node", "x"], exitCode: 0, outputTail: tailOnly, truncated: false, killed: false }, full);
+	const report = store.reconcileGoal(state, { humanConfirmed: [] });
+	const c1 = report.criteriaResults.find((r) => r.n === 1);
+	const c2 = report.criteriaResults.find((r) => r.n === 2);
+	assert.equal(c1?.verdict, "pass", "proof hit survives outside the tail — judged at capture time");
+	assert.equal(c2?.verdict, "pass");
+});
+
+test("proof capture — a genuinely missing proof still convicts", () => {
+	const state = structuredClone(EMPTY_STATE);
+	store.createGoal(state, "g", "r");
+	store.activateGoal(state, [
+		{ n: 1, kind: "machine", text: "a", proof: "never-ran-test" },
+		{ n: 2, kind: "machine", text: "b" },
+		{ n: 3, kind: "machine", text: "c" },
+	], ["node", "x"]);
+	store.recordEvidence(state, { command: ["node", "x"], exitCode: 0, outputTail: "✔ other tests", truncated: false, killed: false }, "✔ other tests");
+	const report = store.reconcileGoal(state, { humanConfirmed: [] });
+	const c1 = report.criteriaResults.find((r) => r.n === 1);
+	assert.equal(c1?.verdict, "fail", "missing proof is still a failure — the new mechanism doesn't loosen anything");
+});
+
 test("hollow confirm logged — the hollow event becomes public record", () => {
 	const state = freshState();
 	store.createGoal(state, "t", "r");

@@ -195,13 +195,28 @@ export function voidTodo(state: LoopState, id: number, reason: string): RuleResu
 // Verification — evidence is produced by pi.exec, never by the model
 // ---------------------------------------------------------------------------
 
-export function recordEvidence(state: LoopState, ev: Omit<VerifyEvidence, "id" | "goalId" | "mutationSeq" | "at">): VerifyEvidence {
+export function recordEvidence(
+	state: LoopState,
+	ev: Omit<VerifyEvidence, "id" | "goalId" | "mutationSeq" | "at" | "proofHits">,
+	fullOutput?: string,
+): VerifyEvidence {
+	// Judge named proofs NOW, against the complete output — the stored tail
+	// is a debugging artifact, not evidence material. Proofs are part of the
+	// frozen contract; their hit verdict must be captured when the full truth
+	// is still in hand, or growing suites convict innocent runs post-hoc.
+	const proofHits: Record<number, boolean> = {};
+	if (fullOutput !== undefined) {
+		for (const c of state.goal?.criteria ?? []) {
+			if (c.kind === "machine" && c.proof) proofHits[c.n] = fullOutput.includes(c.proof);
+		}
+	}
 	const evidence: VerifyEvidence = {
 		...ev,
 		id: state.nextEvidenceId++,
 		goalId: state.goal?.id ?? 0,
 		mutationSeq: state.mutationSeq,
 		at: new Date().toISOString(),
+		...(Object.keys(proofHits).length > 0 ? { proofHits } : {}),
 	};
 	state.evidence.push(evidence);
 	// Circuit bookkeeping
@@ -268,7 +283,11 @@ export function reconcileGoal(state: LoopState, opts: { humanConfirmed: number[]
 					verdict: "fail" as const,
 					detail: `verify expired: ${state.mutationSeq - latestGreen.mutationSeq} file edit(s) happened after the green run`,
 				};
-			if (c.proof && !latestGreen.outputTail.includes(c.proof))
+			// proofHits is the authoritative machine judgment frozen at capture
+			// time; falling back to tail-scanning only for evidence captured
+			// before this mechanism existed.
+			const proofMiss = latestGreen.proofHits?.[c.n] === false || (latestGreen.proofHits === undefined && c.proof && !latestGreen.outputTail.includes(c.proof));
+			if (c.proof && proofMiss)
 				return { n: c.n, kind: c.kind, text: c.text, verdict: "fail" as const, detail: `verify output lacks the named proof "${c.proof}"` };
 			return { n: c.n, kind: c.kind, text: c.text, verdict: "pass" as const, detail: `exit 0, and no file edits since` };
 		}

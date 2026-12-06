@@ -296,7 +296,7 @@ export default function loopCoding(pi: ExtensionAPI) {
 						outputTail: tail,
 						truncated: result.truncated,
 						killed: result.killed,
-					});
+					}, output);
 					if (result.code === 0) {
 						const hashNote = gitHead ? `, tree at ${gitHead.slice(0, 8)}` : "";
 						return done(
