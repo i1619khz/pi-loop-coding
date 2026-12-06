@@ -82,7 +82,7 @@ export default function loopCoding(pi: ExtensionAPI) {
 		const open = state.todos.filter((t) => t.goalId === goal.id && t.status !== "voided");
 		for (const t of open) {
 			const text = t.text.length > 60 ? `${t.text.slice(0, 57)}...` : t.text;
-			if (t.status === "completed") lines.push(theme.fg("success", "☑ ") + theme.fg("muted", theme.strikethrough(text)));
+			if (t.status === "completed") lines.push(theme.fg("success", "✅ ") + theme.fg("muted", theme.strikethrough(text)));
 			else if (t.status === "in_progress") lines.push(theme.fg("warning", `▶ ${text}`));
 			else lines.push(`${theme.fg("muted", "☐ ")}${text}`);
 		}
@@ -238,7 +238,7 @@ export default function loopCoding(pi: ExtensionAPI) {
 					const st = await gitStatus(gitExec, ctx.cwd);
 					const decision = branchModeCommitHint(state, st.dirty);
 					const hint = decision ? `\n💡 ${decision}` : "";
-					return done(`☑ 步骤 #${params.id} 完成。${hint}`);
+					return done(`✅ 步骤 #${params.id} 完成。${hint}`);
 				}
 				case "void_todo": {
 					if (!params.why) return fail("作废步骤必须给理由(why)。");
@@ -397,7 +397,7 @@ export default function loopCoding(pi: ExtensionAPI) {
 					if (!goal) return done("当前无 goal。create_goal 开始。");
 					const todos = state.todos
 						.filter((t) => t.goalId === goal.id)
-						.map((t) => `${t.status === "completed" ? "☑" : t.status === "in_progress" ? "▶" : t.status === "voided" ? "〜" : "☐"} #${t.id} ${t.text}${t.voidReason ? `(作废:${t.voidReason})` : ""}`);
+						.map((t) => `${t.status === "completed" ? "✅" : t.status === "in_progress" ? "▶" : t.status === "voided" ? "〜" : "☐"} #${t.id} ${t.text}${t.voidReason ? `(作废:${t.voidReason})` : ""}`);
 					return done(
 						`🎯 goal #${goal.id}「${goal.title}」[${goal.status}] phase=${state.phase}\n` +
 							`验收标准:\n${goal.criteria.map((c) => `  ${c.n}. [${c.kind}] ${c.text}`).join("\n")}\n` +
