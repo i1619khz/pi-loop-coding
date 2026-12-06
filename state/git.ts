@@ -51,9 +51,9 @@ export async function gitStatus(exec: GitExec, cwd: string): Promise<GitStatus> 
  */
 export async function createBranch(exec: GitExec, cwd: string, name: string): Promise<string | null> {
 	const existing = await run(exec, cwd, ["branch", "--list", name]);
-	if (existing) return `分支 ${name} 已经存在——要么换个目标标题,要么先处理掉旧分支。`;
+	if (existing) return `branch ${name} already exists — change the goal title or deal with the old branch first.`;
 	const r = await exec("git", ["checkout", "-b", name], cwd);
-	if (r.code !== 0) return `创建分支失败:${r.stderr.trim().slice(0, 200)}`;
+	if (r.code !== 0) return `branch creation failed: ${r.stderr.trim().slice(0, 200)}`;
 	return null;
 }
 
@@ -84,6 +84,43 @@ export interface CommitResult {
 	branch?: string | null;
 }
 
+/** Commit types — the vue word list, fixed so the log stays machine-readable. */
+export const COMMIT_TYPES = ["feat", "fix", "docs", "dx", "style", "refactor", "perf", "test", "workflow", "build", "ci", "chore", "types", "wip", "release"] as const;
+
+/**
+ * Validate a commit message against vue's strict conventional-commits rules
+ * (https://github.com/vuejs/core/blob/main/scripts/verify-commit.js):
+ * type(scope)?: subject, type from the fixed list, subject ≤ 50 chars, and
+ * no uppercase anywhere in the header — vue's regex is all-lowercase, so a
+ * capital anywhere fails it. Chinese subjects have no case, so the rule
+ * only bites when the subject starts with a latin capital (e.g. a pasted
+ * identifier). Staged checks instead of one regex so the refusal can say
+ * exactly which rule broke. Pure and exported for tests.
+ */
+export function validateCommitMessage(message: string): { ok: true } | { ok: false; error: string } {
+	const firstLine = message.trim().split("\n")[0];
+	const m = firstLine.match(/^(?:revert: )?([a-z]+)(\(.+\))?: (.*)$/);
+	if (!m) {
+		return {
+			ok: false,
+			error:
+				`bad commit format — need "type(optional-scope): subject", e.g. "fix: gate window misses custom role". ` +
+				`types: ${COMMIT_TYPES.join(", ")}`,
+		};
+	}
+	const [, type, , subject] = m;
+	if (!(COMMIT_TYPES as readonly string[]).includes(type)) {
+		return {
+			ok: false,
+			error: `unknown type "${type}" — pick one of: ${COMMIT_TYPES.join(", ")}`,
+		};
+	}
+	if (!subject) return { ok: false, error: "empty subject — say what the commit does, the type alone isn't the message" };
+	if (subject.length > 50) return { ok: false, error: `subject is ${subject.length} chars, cap is 50 — the detail goes in the body, not the header` };
+	if (/[A-Z]/.test(firstLine)) return { ok: false, error: "no uppercase letters in the header (vue's rule) — lowercase the first line; detail and proper nouns go in the body" };
+	return { ok: true };
+}
+
 /**
  * Create a commit. The message travels as a raw argv element to git —
  * no shell, no tempfile, no escaping because the string is never re-parsed.
@@ -91,19 +128,21 @@ export interface CommitResult {
  */
 export async function createCommit(exec: GitExec, cwd: string, message: string, files?: string[]): Promise<CommitResult> {
 	const msg = message.trim();
-	if (!msg) return { ok: false, error: "提交信息不能为空——空信息的提交等于没写账,以后翻不回来。" };
+	if (!msg) return { ok: false, error: "empty commit message — a commit without a message is a ledger entry with nothing written in it" };
+	const format = validateCommitMessage(msg);
+	if (!format.ok) return { ok: false, error: format.error };
 	const st = await gitStatus(exec, cwd);
-	if (!st.isRepo) return { ok: false, error: "当前目录不是 git 仓库。" };
+	if (!st.isRepo) return { ok: false, error: "not inside a git repository." };
 
 	const addArgs = files?.length ? ["add", "--", ...files] : ["add", "-A"];
 	const add = await exec("git", addArgs, cwd);
-	if (add.code !== 0) return { ok: false, error: `git add 失败:${add.stderr.trim().slice(0, 200)}` };
+	if (add.code !== 0) return { ok: false, error: `git add failed: ${add.stderr.trim().slice(0, 200)}` };
 
 	const diffCached = await exec("git", ["diff", "--cached", "--quiet"], cwd);
-	if (diffCached.code === 0) return { ok: false, error: "没有要提交的改动——工作区是干净的,或者指定的文件没有变化。" };
+	if (diffCached.code === 0) return { ok: false, error: "nothing to commit — the tree is clean, or the named files have no changes" };
 
 	const commit = await exec("git", ["commit", "-m", msg], cwd);
-	if (commit.code !== 0) return { ok: false, error: `git commit 失败:${commit.stderr.trim().slice(0, 300)}` };
+	if (commit.code !== 0) return { ok: false, error: `git commit failed: ${commit.stderr.trim().slice(0, 300)}` };
 
 	const head = await exec("git", ["rev-parse", "--short", "HEAD"], cwd);
 	const stat = await exec("git", ["diff", "--stat", "HEAD~1", "HEAD"], cwd);

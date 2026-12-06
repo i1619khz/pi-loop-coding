@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createBranch, createCommit, gitStatus, goalBranchName, mergeBase, type GitExec } from "./git.ts";
+import { createBranch, createCommit, gitStatus, goalBranchName, mergeBase, validateCommitMessage, type GitExec } from "./git.ts";
 
 /** Real git via execFile — tests exercise the actual binary, not a mock. */
 const realExec: GitExec = async (cmd, args, cwd) => {
@@ -27,6 +27,60 @@ function makeRepo(): string {
 	execFileSync("git", ["commit", "-m", "init"], { cwd: dir });
 	return dir;
 }
+
+test("commit format — vue rules accept a proper message, chinese subject included", () => {
+	assert.deepEqual(validateCommitMessage("fix: 打回提示角色是 custom,扫描窗口不认它"), { ok: true });
+	assert.deepEqual(validateCommitMessage("feat(gate): add input lint"), { ok: true });
+	assert.deepEqual(validateCommitMessage("revert: feat: bad idea"), { ok: true }, "revert prefix is legal");
+	assert.deepEqual(validateCommitMessage("fix: short subject\n\nbody can have UPPERCASE and proper nouns like TypeScript"), { ok: true }, "only the header is strict — the body is free");
+});
+
+test("commit format — missing type prefix is refused with the fix taught", () => {
+	const r = validateCommitMessage("修死锁:扫描窗口不认 custom");
+	assert.equal(r.ok, false);
+	if (!r.ok) assert.ok(r.error.includes("type"), "refusal teaches the shape");
+	// and my own actual commit style from this project — exactly what the user complained about
+	assert.equal(validateCommitMessage("收工闸不再拦「只等人审」的卡点").ok, false, "yesterday's style is now illegal");
+});
+
+test("commit format — unknown type is refused with the word list", () => {
+	const r = validateCommitMessage("improve: make things better");
+	assert.equal(r.ok, false);
+	if (!r.ok) assert.ok(r.error.includes("feat"), "refusal lists the legal types");
+});
+
+test("commit format — vue strictness: no uppercase in the header, 50-char cap", () => {
+	assert.equal(validateCommitMessage("Fix: capital type").ok, false, "capitalized type fails");
+	assert.equal(validateCommitMessage("fix: Capitalized subject").ok, false, "latin capital in subject fails");
+	assert.equal(validateCommitMessage("fix: typeScript 大写开头也不行").ok, false, "latin capitals anywhere in header fail — chinese chars have no case but latin ones do");
+	const longSubject = "x".repeat(51);
+	assert.equal(validateCommitMessage(`fix: ${longSubject}`).ok, false, "51 chars is over the cap");
+	assert.equal(validateCommitMessage(`fix: ${"x".repeat(50)}`).ok, true, "50 chars exactly is fine");
+	assert.equal(validateCommitMessage("fix: ").ok, false, "empty subject is not a message");
+});
+
+test("commit format enforcement — createCommit refuses bad messages before touching git", async () => {
+	const dir = mkdtempSync(join(tmpdir(), "loop-test-"));
+	try {
+		const exec: GitExec = async (cmd, args, cwd) => {
+			const out = execFileSync(cmd, args, { cwd, encoding: "utf-8", stdio: ["ignore", "pipe", "pipe"] });
+			return { code: 0, stdout: out, stderr: "" };
+		};
+		execFileSync("git", ["init"], { cwd: dir });
+		writeFileSync(join(dir, "a.txt"), "hello");
+		const r = await createCommit(exec, dir, "随手一改没有类型");
+		assert.equal(r.ok, false, "bad format must be refused");
+		assert.ok(r.error?.includes("type"), "refusal teaches the fix");
+		// and nothing was committed — the gate bites before git add
+		const log = execFileSync("git", ["log", "--oneline"], { cwd: dir, encoding: "utf-8", stdio: ["ignore", "pipe", "pipe"] });
+		assert.fail("unreachable — the repo should have zero commits");
+	} catch (e) {
+		if (e instanceof assert.AssertionError) throw e;
+		// git log on a zero-commit repo exits nonzero — that's the proof
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
+});
 
 test("branch mode creates a branch and records base", async () => {
 	const dir = makeRepo();
@@ -60,7 +114,7 @@ test("createBranch refuses to overwrite an existing branch", async () => {
 	try {
 		await createBranch(realExec, dir, "loop/4-x");
 		const err = await createBranch(realExec, dir, "loop/4-x");
-		assert.match(err ?? "", /已经存在/);
+		assert.match(err ?? "", /already exists/);
 	} finally {
 		rmSync(dir, { recursive: true, force: true });
 	}
@@ -92,7 +146,7 @@ test("multiline message survives byte-for-byte — no shell, no re-parsing", asy
 	const dir = makeRepo();
 	try {
 		writeFileSync(join(dir, "b.txt"), "work");
-		const nasty = '第一行:修复 "引号" 和 #井号\n\n第二段——中文、换行、`反引号`、$美元符号 全都要原样\n\n- 列表项';
+		const nasty = 'fix: 修复 "引号" 和 #井号\n\n第二段——中文、换行、`反引号`、$美元符号 全都要原样\n\n- 列表项';
 		const r = await createCommit(realExec, dir, nasty);
 		assert.equal(r.ok, true, r.error);
 		assert.ok(r.hash);
@@ -107,7 +161,7 @@ test("commit returns hash and stat — the receipt exists", async () => {
 	const dir = makeRepo();
 	try {
 		writeFileSync(join(dir, "c.txt"), "x");
-		const r = await createCommit(realExec, dir, "add c");
+		const r = await createCommit(realExec, dir, "test: add c");
 		assert.equal(r.ok, true);
 		assert.match(r.hash ?? "", /^[0-9a-f]{7,}$/);
 		assert.match(r.statLine ?? "", /file.*changed|files? changed/);
@@ -121,9 +175,9 @@ test("empty message and clean tree are refused — no shell no tempfile silent c
 	try {
 		const empty = await createCommit(realExec, dir, "   ");
 		assert.equal(empty.ok, false);
-		const nothing = await createCommit(realExec, dir, "nothing to say");
+		const nothing = await createCommit(realExec, dir, "test: nothing to say");
 		assert.equal(nothing.ok, false);
-		assert.match(nothing.error ?? "", /没有要提交的改动/);
+		assert.match(nothing.error ?? "", /nothing to commit/);
 	} finally {
 		rmSync(dir, { recursive: true, force: true });
 	}
@@ -132,9 +186,9 @@ test("empty message and clean tree are refused — no shell no tempfile silent c
 test("non-repo is refused before touching anything", async () => {
 	const dir = mkdtempSync(join(tmpdir(), "loop-git-norepo-"));
 	try {
-		const r = await createCommit(realExec, dir, "msg");
+		const r = await createCommit(realExec, dir, "test: msg");
 		assert.equal(r.ok, false);
-		assert.match(r.error ?? "", /不是 git 仓库/);
+		assert.match(r.error ?? "", /not inside a git repository/);
 	} finally {
 		rmSync(dir, { recursive: true, force: true });
 	}
