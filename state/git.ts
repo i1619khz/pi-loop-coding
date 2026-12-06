@@ -75,3 +75,42 @@ export async function mergeBase(exec: GitExec, cwd: string, base: string): Promi
 	const mb = await run(exec, cwd, ["merge-base", base, "HEAD"]);
 	return mb ?? (await run(exec, cwd, ["rev-parse", base]));
 }
+
+export interface CommitResult {
+	ok: boolean;
+	error?: string;
+	hash?: string;
+	statLine?: string;
+	branch?: string | null;
+}
+
+/**
+ * Create a commit. The message travels as a raw argv element to git —
+ * no shell, no tempfile, no escaping because the string is never re-parsed.
+ * Never invoked automatically; the caller owns the decision and the message.
+ */
+export async function createCommit(exec: GitExec, cwd: string, message: string, files?: string[]): Promise<CommitResult> {
+	const msg = message.trim();
+	if (!msg) return { ok: false, error: "提交信息不能为空——空信息的提交等于没写账,以后翻不回来。" };
+	const st = await gitStatus(exec, cwd);
+	if (!st.isRepo) return { ok: false, error: "当前目录不是 git 仓库。" };
+
+	const addArgs = files?.length ? ["add", "--", ...files] : ["add", "-A"];
+	const add = await exec("git", addArgs, cwd);
+	if (add.code !== 0) return { ok: false, error: `git add 失败:${add.stderr.trim().slice(0, 200)}` };
+
+	const diffCached = await exec("git", ["diff", "--cached", "--quiet"], cwd);
+	if (diffCached.code === 0) return { ok: false, error: "没有要提交的改动——工作区是干净的,或者指定的文件没有变化。" };
+
+	const commit = await exec("git", ["commit", "-m", msg], cwd);
+	if (commit.code !== 0) return { ok: false, error: `git commit 失败:${commit.stderr.trim().slice(0, 300)}` };
+
+	const head = await exec("git", ["rev-parse", "--short", "HEAD"], cwd);
+	const stat = await exec("git", ["diff", "--stat", "HEAD~1", "HEAD"], cwd);
+	return {
+		ok: true,
+		hash: head.stdout.trim(),
+		statLine: stat.stdout.trim().split("\n").pop() ?? "",
+		branch: st.branch,
+	};
+}

@@ -36,7 +36,7 @@ import {
 } from "./state/store.ts";
 import { type Criterion, EMPTY_STATE, type LoopState } from "./state/types.ts";
 import { projectToFile } from "./persist/projection.ts";
-import { createBranch, gitStatus, goalBranchName, mergeBase, type GitExec } from "./state/git.ts";
+import { createBranch, createCommit, gitStatus, goalBranchName, mergeBase, type GitExec } from "./state/git.ts";
 import { intentPromptGuideline, registerIntentWrappedTools } from "./intent/wrap.ts";
 
 export default function loopCoding(pi: ExtensionAPI) {
@@ -231,7 +231,16 @@ export default function loopCoding(pi: ExtensionAPI) {
 				case "complete_todo": {
 					const r = completeTodo(state, params.id ?? -1);
 					if (!r.ok) return fail(r.error);
-					return done(`☑ 步骤 #${params.id} 完成。`);
+					// Branch mode: a step is a commit unit. We remind — never commit
+					// for the user; the message is theirs to write.
+					let hint = "";
+					if (state.goal?.branchMode) {
+						const st = await gitStatus(gitExec, ctx.cwd);
+						if (st.dirty) {
+							hint = `\n💡 分支模式:这一步的改动还没提交——用 commit 工具提交(message 你自己写),下一步的验证才认它。`;
+						}
+					}
+					return done(`☑ 步骤 #${params.id} 完成。${hint}`);
 				}
 				case "void_todo": {
 					if (!params.why) return fail("作废步骤必须给理由(why)。");
@@ -399,6 +408,29 @@ export default function loopCoding(pi: ExtensionAPI) {
 					);
 				}
 			}
+		},
+	});
+
+	pi.registerTool({
+		name: "commit",
+		label: "Commit",
+		description: `提交代码到 git。提交信息直接传给 git,不经过 shell——多行文本、引号、井号、中文,怎么写都不会坏。
+- message 必填,就是提交信息本身,不要用脚本拼字符串;
+- files 可选:指定提交哪些文件;不指定则提交当前全部改动(git add -A 后提交);
+- 成功后返回提交哈希和改动统计。
+纪律:这个工具只在被显式调用时动手,绝不自动提交;提交信息由调用方负责写清楚。`,
+		parameters: Type.Object({
+			message: Type.String({ description: "提交信息,原样作为 git commit message,可含多行/引号/井号/中文" }),
+			files: Type.Optional(Type.Array(Type.String(), { description: "要提交的文件路径;省略则提交全部改动" })),
+		}),
+		async execute(_id, params, _signal, _onUpdate, ctx) {
+			const fail = (error: string) => ({ content: [{ type: "text" as const, text: `❌ ${error}` }], details: {}, isError: true });
+			const r = await createCommit(gitExec, ctx.cwd, params.message ?? "", params.files);
+			if (!r.ok) return fail(r.error ?? "提交失败");
+			return {
+				content: [{ type: "text" as const, text: `✅ 已提交 ${r.hash} —— ${r.statLine}\n分支:${r.branch ?? "detached"}` }],
+				details: { hash: r.hash },
+			};
 		},
 	});
 
