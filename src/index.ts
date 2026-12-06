@@ -19,7 +19,8 @@ import { registerCommitTool } from "./tool-commit.ts";
 import { registerPromptSections } from "./prompt-sections.ts";
 import { registerGates } from "./gates.ts";
 import { registerCompactGuard } from "./compact-guard.ts";
-import { registerMutation } from "./state/store.ts";
+import { closeGoal, reconcileGoal, registerMutation } from "./state/store.ts";
+import { projectToFile } from "./persist/projection.ts";
 import { intentRendererResolver, registerIntentWrappedTools } from "./intent/wrap.ts";
 import { loopToolRendererResolver } from "./render/loop-render.ts";
 
@@ -64,11 +65,35 @@ export default function loopCoding(pi: ExtensionAPI) {
 	pi.on("session_tree", async (_event, ctx) => rt.reconstruct(ctx));
 
 	pi.registerCommand("loop", {
-		description: "Show loop-coding status",
-		handler: async (_args, ctx) => {
+		description: "Show loop-coding status · /loop close closes the goal by your own hand",
+		handler: async (args, ctx) => {
 			const goal = rt.state?.goal;
 			if (!goal) {
 				ctx.ui.notify("loop-coding:当前无 goal。让模型 create_goal 开始。", "info");
+				return;
+			}
+			// /loop close — the user closes the goal by their own hand, skipping
+			// acceptance. Their authority, their clock; the ledger records what
+			// was still unmet so the close never looks like a clean pass.
+			if ((args ?? "").trim() === "close") {
+				if (goal.status !== "active") {
+					ctx.ui.notify(`goal 当前状态是 ${goal.status},没什么可关的。`, "warning");
+					return;
+				}
+				const report = reconcileGoal(rt.state, { humanConfirmed: [] });
+				if (report.canClose) {
+					ctx.ui.notify("验收其实全绿了——让模型跑 close_goal 正常关门更好,不用你动手。", "info");
+					return;
+				}
+				const unmet = report.blockers;
+				closeGoal(rt.state, { byUser: true, unmet });
+				rt.persist();
+				projectToFile(rt.state, ctx.cwd).catch(() => {});
+				rt.updateWidget(ctx);
+				ctx.ui.notify(
+					`🤚 goal「${goal.title}」由你亲手关闭。未达标的 ${unmet.length} 项已记入公开记录:\n${unmet.map((b) => `- ${b}`).join("\n")}`,
+					"warning",
+				);
 				return;
 			}
 			const lines = [

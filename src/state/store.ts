@@ -341,9 +341,21 @@ export function branchModeCommitHint(state: LoopState, worktreeDirty: boolean): 
 	return "branch mode: this step's changes aren't committed yet — use the commit tool (you write the message) so the next verify counts them.";
 }
 
-export function closeGoal(state: LoopState): RuleResult {
+export function closeGoal(state: LoopState, opts?: { byUser?: boolean; unmet?: string[] }): RuleResult {
 	const goal = state.goal;
 	if (!goal || goal.status !== "active") return err("no active goal to close.");
+	// A user-typed close is sovereign — their clock, their call. But the
+	// ledger never pretends: which criteria were still unmet at close time
+	// goes into the public amendments trail, next to who closed it.
+	if (opts?.byUser) {
+		goal.amendments.push({
+			at: state.mutationSeq,
+			ts: new Date().toISOString(),
+			what: "closed by the user manually, acceptance incomplete",
+			why: (opts.unmet ?? []).length ? `unmet at close: ${(opts.unmet ?? []).join("; ")}` : "no unmet criteria recorded",
+			downgrade: false,
+		});
+	}
 	goal.status = "completed";
 	goal.closedAt = new Date().toISOString();
 	state.phase = "done";
