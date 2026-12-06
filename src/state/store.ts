@@ -351,41 +351,6 @@ export function closeGoal(state: LoopState): RuleResult {
 }
 
 /**
- * Settle-gate nudge decision for the no-goal case — pure and testable.
- *
- * Habituation rule learned the hard way (the plugin's own dev session got
- * nudged twice with identical text and the second one was already noise):
- * the same wording must never repeat. First fire informs; later fires must
- * escalate with the count, and the count is session-scoped, not per-run —
- * resetting on every agent_start is exactly what made repeats verbatim.
- */
-export interface NudgeDecision {
-	fire: boolean;
-	text: string;
-	/** Updated session nudge count to store back. */
-	count: number;
-}
-
-export function decideNoGoalNudge(input: {
-	hasGoal: boolean;
-	mutationSeq: number;
-	/** Session-scoped count of how many times this nudge already fired. */
-	nudgeCount: number;
-}): NudgeDecision {
-	const { hasGoal, mutationSeq, nudgeCount } = input;
-	if (hasGoal || mutationSeq === 0) return { fire: false, text: "", count: nudgeCount };
-	const count = nudgeCount + 1;
-	const text =
-		count === 1
-			? `[loop-coding note] this session edited files ${mutationSeq} time(s) without any goal. ` +
-				`If this is real development work, start with loop create_goal; if it's just a quick scratch edit, ignore this.`
-				: `[loop-coding note · #${count}] reminded ${count - 1} time(s) already: ${mutationSeq} edits, still no goal. ` +
-					`I won't repeat the same words — but make an explicit choice: ` +
-					`either loop create_goal to put this under management, or tell the user directly "this is just a quick edit" and I'll stop nagging.`;
-	return { fire: true, text, count };
-}
-
-/**
  * Human-criterion confirmation with presence verification.
  *
  * Hard lesson from production: ctx.ui.confirm can resolve without any human
@@ -491,26 +456,6 @@ export function initialSettleNudge(): SettleNudgeState {
  * null signature means "no active blockers this turn" — the record clears,
  * because a recurrence after resolution is a NEW problem, not repetition.
  */
-/**
- * Split blockers into mine and the user's. The settle gate exists to stop
- * ME from abandoning work I can still finish — unrun verifies, open todos.
- * But "awaiting human confirmation" is the user's clock, not my work:
- * nagging me about it pressures me into shortcut-seeking (the exact haste
- * that once produced sloppy scripted batch edits here), and it can't make
- * the user appear any faster. Pressure doesn't produce quality; it produces
- * pressure-evasion. The gate filters these out — the ledger still shows
- * them in reconcile output, they just don't block my settling.
- */
-export function splitBlockersByOwner(blockers: string[]): { mine: string[]; users: string[] } {
-	const mine: string[] = [];
-	const users: string[] = [];
-	for (const b of blockers) {
-		if (/awaits human confirmation/.test(b)) users.push(b);
-		else mine.push(b);
-	}
-	return { mine, users };
-}
-
 export function decideSettleNudge(
 	state: SettleNudgeState,
 	signature: string | null,

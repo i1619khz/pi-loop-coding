@@ -19,7 +19,6 @@ import { registerCommitTool } from "./tool-commit.ts";
 import { registerPromptSections } from "./prompt-sections.ts";
 import { registerGates } from "./gates.ts";
 import { registerCompactGuard } from "./compact-guard.ts";
-import { registerInterruptionReturn } from "./interruption-return.ts";
 import { registerMutation } from "./state/store.ts";
 import { intentRendererResolver, registerIntentWrappedTools } from "./intent/wrap.ts";
 import { loopToolRendererResolver } from "./render/loop-render.ts";
@@ -46,7 +45,6 @@ export default function loopCoding(pi: ExtensionAPI) {
 	registerPromptSections(rt, "zh");
 	registerGates(rt);
 	registerCompactGuard(rt);
-	registerInterruptionReturn(rt);
 
 	// mutationSeq — increments only for mutations that actually happened:
 	// tool_result (post-execution) with no error. A blocked or failed edit

@@ -27,14 +27,8 @@ export interface Runtime {
 	jargonMemo: Set<string>;
 	jargonHitTotal: number;
 	jargonNudges: ReturnType<typeof initialSettleNudge>;
-	settleNudges: ReturnType<typeof initialSettleNudge>;
-	nudgesThisRun: number;
-	/** Session-scoped by design: per-run reset made identical nudges resurrect. */
-	noGoalNudgeCount: number;
 	/** Compaction stash — machine-spliced facts awaiting the next run. */
 	pendingVerbatimBlock: string | undefined;
-	/** Interruption-return one-shot flag. */
-	awaitingReturn: boolean;
 	/** Widget updater — wired by index.ts after widget.ts loads. */
 	updateWidget(ctx: ExtensionContext): void;
 }
@@ -47,11 +41,7 @@ export function createRuntime(pi: ExtensionAPI): Runtime {
 		jargonMemo: new Set(),
 		jargonHitTotal: 0,
 		jargonNudges: initialSettleNudge(),
-		settleNudges: initialSettleNudge(),
-		nudgesThisRun: 0,
-		noGoalNudgeCount: 0,
 		pendingVerbatimBlock: undefined,
-		awaitingReturn: false,
 		gitExec: async (cmd, args, cwd) => {
 			const r = await pi.exec(cmd, args, { cwd, timeout: 30_000 });
 			return { code: r.code, stdout: r.stdout, stderr: r.stderr };

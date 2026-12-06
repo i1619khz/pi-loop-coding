@@ -1,55 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import * as store from "../src/state/store.ts";
-import { decideNoGoalNudge, judgeHumanConfirm, judgeNonceAnswer, logNonceFailure, splitBlockersByOwner } from "../src/state/store.ts";
+import { judgeHumanConfirm, judgeNonceAnswer, logNonceFailure } from "../src/state/store.ts";
 import { EMPTY_STATE, type LoopState } from "../src/state/types.ts";
 
 function freshState(): LoopState {
 	return { ...EMPTY_STATE, todos: [], evidence: [] };
 }
-
-test("no nudge when there is a goal", () => {
-	const d = decideNoGoalNudge({ hasGoal: true, mutationSeq: 5, nudgeCount: 0 });
-	assert.equal(d.fire, false);
-});
-
-test("no nudge when nothing was mutated", () => {
-	const d = decideNoGoalNudge({ hasGoal: false, mutationSeq: 0, nudgeCount: 0 });
-	assert.equal(d.fire, false);
-});
-
-test("first nudge fires with the calm wording", () => {
-	const d = decideNoGoalNudge({ hasGoal: false, mutationSeq: 3, nudgeCount: 0 });
-	assert.equal(d.fire, true);
-	assert.equal(d.count, 1);
-	assert.match(d.text, /without any goal/);
-	assert.doesNotMatch(d.text, /#\d/);
-});
-
-test("second nudge must not repeat verbatim — it carries the count", () => {
-	const first = decideNoGoalNudge({ hasGoal: false, mutationSeq: 3, nudgeCount: 0 });
-	const second = decideNoGoalNudge({ hasGoal: false, mutationSeq: 6, nudgeCount: first.count });
-	assert.equal(second.fire, true);
-	assert.notEqual(second.text, first.text);
-	assert.match(second.text, /#2/);
-	assert.match(second.text, /reminded 1 time/);
-});
-
-test("escalation keeps incrementing and offers the explicit quick-fix out", () => {
-	let count = 0;
-	for (const expected of [1, 2, 3]) {
-		const d = decideNoGoalNudge({ hasGoal: false, mutationSeq: 10, nudgeCount: count });
-		count = d.count;
-		assert.equal(count, expected);
-	}
-	const third = decideNoGoalNudge({ hasGoal: false, mutationSeq: 10, nudgeCount: 2 });
-	assert.match(third.text, /quick edit/);
-});
-
-test("goal creation silences the nudge", () => {
-	const d = decideNoGoalNudge({ hasGoal: true, mutationSeq: 99, nudgeCount: 2 });
-	assert.equal(d.fire, false);
-});
 
 test("fast confirm rejected — under 2s cannot be a human", () => {
 	const fast = judgeHumanConfirm(150, true);
@@ -83,25 +40,7 @@ test("unconfirmed human in blockers — close failure must name what's missing",
 	assert.ok(report.blockers.some((b) => b.includes("human confirmation")), `blockers must mention human confirmation, got: ${JSON.stringify(report.blockers)}`);
 });
 
-test("blocker ownership — human-confirmation blockers are the user's clock, not mine", () => {
-	const { mine, users } = splitBlockersByOwner([
-		"no fresh all-green verify record (no edits allowed after verify)",
-		"criterion 5 awaits human confirmation — only the user can judge this one",
-	]);
-	assert.equal(mine.length, 1, "verify is my work");
-	assert.equal(users.length, 1, "human confirmation is the user's clock");
-	assert.ok(users[0].includes("criterion 5"));
-});
 
-test("blocker ownership — pure human-pending means the gate stays silent", () => {
-	// the live-fire case: goal fully verified, only the human vote missing —
-	// nothing the assistant can do, so nothing to nag about
-	const { mine, users } = splitBlockersByOwner([
-		"criterion 5 awaits human confirmation — only the user can judge this one",
-	]);
-	assert.equal(mine.length, 0, "nothing actionable — no nudge, no pressure");
-	assert.equal(users.length, 1);
-});
 
 test("proof capture — hit verdicts are judged against the full output, not the tail window", () => {
 	// the live failure at 78 tests: the proof-bearing test names scrolled
