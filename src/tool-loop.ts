@@ -73,7 +73,7 @@ export function registerLoopTool(rt: Runtime) {
 			requirement: Type.Optional(Type.String({ description: "restated requirement: what the user actually wants, in the user's own words (create_goal)" })),
 			criteria: Type.Optional(Type.Array(CriterionSchema, { description: "3-7 acceptance criteria, each with a kind label (activate_goal/amend_criteria)" })),
 			verifyCommand: Type.Optional(Type.Array(Type.String(), { description: "verify command as argv array, e.g. [\"npm\",\"test\"] (activate_goal)" })),
-			branchMode: Type.Optional(Type.Boolean({ description: "branch mode: one goal one branch, review is PR-scoped. On for heavy work, off for light (activate_goal)" })),
+			branchMode: Type.Optional(Type.Boolean({ description: "branch mode: one goal one branch, review is PR-scoped. DEFAULT ON — pass false only for light work or non-git directories (activate_goal)" })),
 			what: Type.Optional(Type.String({ description: "what the amendment changes (amend_criteria)" })),
 			why: Type.Optional(Type.String({ description: "the reason — required when abandoning or amending, silent changes are illegal" })),
 			todos: Type.Optional(
@@ -120,25 +120,39 @@ export function registerLoopTool(rt: Runtime) {
 					return done(`📋 goal draft #${r.goal.id} created: "${r.goal.title}"\nNext: recon/ask if needed, then activate_goal to freeze acceptance criteria.`);
 				}
 				case "activate_goal": {
-					// Branch mode: create the goal's branch BEFORE freezing — the
-					// branch is part of the contract. Plugin creates branches but
-					// never commits/pushes/merges; those belong to the user.
+					// Branch mode is ON BY DEFAULT — user ruling: the whole point of
+					// solidifying habits into process is that memory can't drop them.
+					// Create the goal's branch BEFORE freezing — the branch is part of
+					// the contract. Plugin creates branches but never commits/pushes/
+					// merges; those belong to the user. Explicit branchMode: false is
+					// the opt-out for light work or non-git directories.
 					let branchOpts: { branchMode?: boolean; branchName?: string; baseBranch?: string } | undefined;
-					if (params.branchMode) {
+					let branchSkippedReason: string | undefined;
+					if (params.branchMode !== false) {
 						const st = await gitStatus(rt.gitExec, ctx.cwd);
-						if (!st.isRepo) return fail("branch mode needs the project inside a git repo — this directory isn't one.");
-						if (st.dirty) return fail("the working tree has uncommitted changes — branch mode requires a clean start, commit or stash before activating.");
-						const goalId = state.goal?.id ?? state.nextGoalId;
-						const branchName = goalBranchName(goalId, state.goal?.title ?? "goal");
-						const createErr = await createBranch(rt.gitExec, ctx.cwd, branchName);
-						if (createErr) return fail(createErr);
-						branchOpts = { branchMode: true, branchName, baseBranch: st.branch ?? "main" };
+						if (!st.isRepo) {
+							// Not a failure — branching is impossible here, not unwanted.
+							// Skip but SAY it; silent fallback is the one illegal move.
+							branchSkippedReason = "not a git repo — branch mode skipped";
+						} else if (st.dirty) {
+							return fail("the working tree has uncommitted changes — branch mode requires a clean start, commit or stash before activating.");
+						} else {
+							const goalId = state.goal?.id ?? state.nextGoalId;
+							const branchName = goalBranchName(goalId, state.goal?.title ?? "goal");
+							const createErr = await createBranch(rt.gitExec, ctx.cwd, branchName);
+							if (createErr) return fail(createErr);
+							branchOpts = { branchMode: true, branchName, baseBranch: st.branch ?? "main" };
+						}
 					}
 					const critLint = scanJargonFields((params.criteria ?? []).map((c) => [`criterion ${c.n}`, c.text] as [string, string]));
 					if (critLint.length > 0) return fail(composeInputRefusal(critLint));
 					const r = activateGoal(state, (params.criteria ?? []) as Criterion[], params.verifyCommand, branchOpts);
 					if (!r.ok) return fail(r.error);
-					const branchLine = branchOpts ? `\nBranch mode: on ${branchOpts.branchName} (base ${branchOpts.baseBranch}). Commit at each step completion; merging back is the user's job.` : "";
+					const branchLine = branchOpts
+						? `\nBranch mode: on ${branchOpts.branchName} (base ${branchOpts.baseBranch}). Commit at each step completion; merging back is the user's job.`
+						: branchSkippedReason
+							? `\nBranch mode: ${branchSkippedReason}.`
+							: "\nBranch mode: off (explicit opt-out) — working straight on the current branch.";
 					return done(`🎯 goal activated, acceptance criteria frozen (${state.goal?.criteria.length}).${branchLine}\nNext: add_todos to break it into steps.`);
 				}
 				case "amend_criteria": {
