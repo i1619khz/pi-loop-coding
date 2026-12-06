@@ -57,18 +57,35 @@ export function composeIntentPrefix(toolName: string, intent: string): string {
  * Falls back to intent-only when the original tool has no renderer of its own
  * (custom pi builds can ship definitions without renderers).
  */
-export function wrapRenderCall(toolName: string, originalRenderCall: ((args: any, theme: any, context: any) => any) | undefined) {
+export function wrapRenderCall(toolName: string, downstream: ((args: any, theme: any, context: any) => any) | undefined) {
 	return function renderCall(args: Record<string, unknown>, theme: any, context: any) {
 		const intent = typeof args?.[INTENT_FIELD] === "string" ? (args[INTENT_FIELD] as string) : "";
 		const intentText = new Text(theme.fg("dim", composeIntentPrefix(toolName, intent)), 0, 0);
-		const restArgs = { ...(args ?? {}) };
-		delete restArgs[INTENT_FIELD];
-		if (originalRenderCall) {
-			const below = originalRenderCall(restArgs, theme, context);
+		if (downstream) {
+			// Built-in rendering continues below, untouched — it sees the args
+			// as they are (`i` included is harmless: built-ins read what they need).
+			const below = downstream(args, theme, context);
 			return new VStack([intentText, below]);
 		}
-		const path = restArgs.path ?? restArgs.command ?? "";
-		return new VStack([intentText, new Text(theme.fg("toolTitle", String(path)), 0, 0)]);
+		const path = args.path ?? args.command ?? "";
+		return new VStack([intentText, new Text(theme.fg("toolTitle", `${toolName} ${String(path)}`), 0, 0)]);
+	};
+}
+
+/** Tools whose calls carry the intent field. */
+export const INTENT_TOOLS = ["read", "bash", "edit", "write"] as const;
+
+/**
+ * Renderer-chain resolver: for intent-carrying tools, stack the intent line
+ * above whatever the rest of the chain renders (usually the built-in
+ * renderer). Everything else passes through untouched.
+ */
+export function intentRendererResolver(toolName: string, next: () => { renderCall?: any; renderResult?: any } | undefined) {
+	if (!(INTENT_TOOLS as readonly string[]).includes(toolName)) return next();
+	const base = next();
+	return {
+		renderCall: wrapRenderCall(toolName, base?.renderCall),
+		renderResult: base?.renderResult,
 	};
 }
 
@@ -101,7 +118,6 @@ function wrapWithIntent(factory: (cwd: string) => any, cwd: string, lang: Intent
 	return {
 		...original,
 		parameters,
-		renderCall: wrapRenderCall(original.name, original.renderCall),
 		async execute(toolCallId: string, params: AnyParams, signal: AbortSignal, onUpdate: unknown, ctx: unknown) {
 			const { [INTENT_FIELD]: _intent, ...rest } = params;
 			return original.execute(toolCallId, rest, signal, onUpdate, ctx);
