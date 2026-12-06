@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createBranch, createCommit, gitStatus, goalBranchName, mergeBase, validateCommitMessage, type GitExec } from "../src/state/git.ts";
+import { composeCommitMessage, createBranch, createCommit, gitStatus, goalBranchName, mergeBase, validateCommitMessage, type GitExec } from "../src/state/git.ts";
 
 /** Real git via execFile — tests exercise the actual binary, not a mock. */
 const realExec: GitExec = async (cmd, args, cwd) => {
@@ -32,7 +32,11 @@ test("commit format — vue rules accept a proper message, chinese subject inclu
 	assert.deepEqual(validateCommitMessage("fix(gates): 打回提示角色是 custom,扫描窗口不认它"), { ok: true });
 	assert.deepEqual(validateCommitMessage("feat(gate): add input lint"), { ok: true });
 	assert.deepEqual(validateCommitMessage("revert: feat(loop): bad idea"), { ok: true }, "revert prefix is legal");
-	assert.deepEqual(validateCommitMessage("fix(gates): short subject\n\nbody can have UPPERCASE and proper nouns like TypeScript"), { ok: true }, "only the header is strict — the body is free");
+	assert.deepEqual(validateCommitMessage("fix(gates): short subject\n\n- body bullets can have UPPERCASE and proper nouns like TypeScript"), { ok: true }, "bullets are free in voice, fixed in shape");
+	assert.equal(validateCommitMessage("fix(gates): short subject\n\nbody without dashes").ok, false, "free-paragraph bodies are illegal — bullets or nothing");
+	assert.equal(validateCommitMessage("fix(gates): short subject\nbody missing the blank line").ok, false, "body must start after one blank line");
+	assert.equal(validateCommitMessage("fix(Gates): capital scope").ok, false, "scope must be lowercase");
+	assert.equal(validateCommitMessage("fix(two words): spaced scope").ok, false, "scope is one word");
 	assert.deepEqual(validateCommitMessage("fix: no scope here").ok, false, "scope is mandatory — user ruling, no exceptions");
 });
 
@@ -145,11 +149,21 @@ test("mergeBase finds divergence point", async () => {
 	}
 });
 
+test("composeCommitMessage — fixed parts generated, free parts validated", () => {
+	const good = composeCommitMessage({ type: "fix", scope: "gates", subject: "打回提示角色是 custom", bullets: ["第一条", "第二条"] });
+	assert.deepEqual(good, { ok: true, message: "fix(gates): 打回提示角色是 custom\n\n- 第一条\n- 第二条" }, "assembly is exact: parens, blank line, dashes");
+	assert.equal(composeCommitMessage({ type: "improve", scope: "gates", subject: "x", bullets: ["y"] }).ok, false, "type still from the fixed list");
+	assert.equal(composeCommitMessage({ type: "fix", scope: "Gates", subject: "x", bullets: ["y"] }).ok, false, "scope lowercase enforced at composition too");
+	assert.equal(composeCommitMessage({ type: "fix", scope: "gates", subject: "x", bullets: [] }).ok, false, "at least one bullet required");
+	assert.equal(composeCommitMessage({ type: "fix", scope: "gates", subject: "x", bullets: ["- already dashed"] }).ok, false, "pre-dashed bullets rejected — the dash belongs to the tool");
+	assert.equal(composeCommitMessage({ type: "fix", scope: "gates", subject: "x".repeat(60), bullets: ["y"] }).ok, false, "subject length goes through the same validator");
+});
+
 test("multiline message survives byte-for-byte — no shell, no re-parsing", async () => {
 	const dir = makeRepo();
 	try {
 		writeFileSync(join(dir, "b.txt"), "work");
-		const nasty = 'fix(git): 修复 "引号" 和 #井号\n\n第二段——中文、换行、`反引号`、$美元符号 全都要原样\n\n- 列表项';
+		const nasty = 'fix(git): 修复 "引号" 和 #井号\n\n- 第二段——中文、换行、`反引号`、$美元符号 全都要原样\n- 列表项';
 		const r = await createCommit(realExec, dir, nasty);
 		assert.equal(r.ok, true, r.error);
 		assert.ok(r.hash);

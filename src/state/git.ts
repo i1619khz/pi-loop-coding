@@ -98,7 +98,8 @@ export const COMMIT_TYPES = ["feat", "fix", "docs", "dx", "style", "refactor", "
  * exactly which rule broke. Pure and exported for tests.
  */
 export function validateCommitMessage(message: string): { ok: true } | { ok: false; error: string } {
-	const firstLine = message.trim().split("\n")[0];
+	const lines = message.trim().split("\n");
+	const firstLine = lines[0];
 	const m = firstLine.match(/^(?:revert: )?([a-z]+)(\(.+\))?: (.*)$/);
 	if (!m) {
 		return {
@@ -113,6 +114,8 @@ export function validateCommitMessage(message: string): { ok: true } | { ok: fal
 	// ruling, no exceptions: a header that can't say where it struck is a
 	// header that makes you open the diff to find out.
 	if (!scope) return { ok: false, error: `missing scope — write "type(scope): subject", e.g. "feat(loop): ..." — scope names where the change struck` };
+	if (/[A-Z]/.test(scope)) return { ok: false, error: "scope must be lowercase — filenames lose their extension and case (README.md → readme)" };
+	if (/[\s]/.test(scope)) return { ok: false, error: "scope must be one word — no spaces inside the parentheses" };
 	if (!(COMMIT_TYPES as readonly string[]).includes(type)) {
 		return {
 			ok: false,
@@ -127,7 +130,61 @@ export function validateCommitMessage(message: string): { ok: true } | { ok: fal
 	// title-case-opened subjects — is preserved.
 	if (/[A-Z]/.test(type)) return { ok: false, error: `type "${type}" must be lowercase` };
 	if (/^[A-Z]/.test(subject)) return { ok: false, error: "subject must not start with a capital letter (vue's no-title-case rule) — proper nouns mid-subject like README are fine" };
+	// Body discipline, user ruling: every content line after the blank
+	// separator must be a dash bullet — "- 描述". Free paragraphs read as
+	// wall-of-text in the log; bullets force one point per line. Multi-line
+	// subjects are already impossible (subject is the first line only).
+	const rest = lines.slice(1).join("\n").trim();
+	if (rest) {
+		if (lines.length > 1 && lines[1] !== "") return { ok: false, error: "the body must start after one blank line under the header" };
+		const bodyLines = lines.slice(2).filter((l) => l.trim());
+		if (bodyLines.length === 0) return { ok: false, error: "a body that is only a blank line is no body — write bullets or drop it" };
+		const nonBullet = bodyLines.find((l) => !l.startsWith("- "));
+		if (nonBullet) return { ok: false, error: `body lines must all be dash bullets starting with "- " — this line isn't: "${nonBullet.slice(0, 40)}"` };
+	}
 	return { ok: true };
+}
+
+/**
+ * Assemble a commit message from structured parts — the fixed parts (type,
+ * parens, dash bullets) are generated, never model-written, so format drift
+ * is structurally impossible. Only the free words (scope, subject, bullets)
+ * need validation, and they get it here. Pure and exported for tests.
+ */
+export function composeCommitMessage(parts: { type: string; scope: string; subject: string; bullets: string[] }): { ok: true; message: string } | { ok: false; error: string } {
+	if (!(COMMIT_TYPES as readonly string[]).includes(parts.type)) {
+		return { ok: false, error: `unknown type "${parts.type}" — pick one of: ${COMMIT_TYPES.join(", ")}` };
+	}
+	const scope = parts.scope.trim();
+	if (!scope) return { ok: false, error: "scope is required — name the file or area the change struck, one lowercase word" };
+	if (/[A-Z]/.test(scope)) return { ok: false, error: "scope must be lowercase — filenames lose their extension and case (README.md → readme)" };
+	if (/\s/.test(scope)) return { ok: false, error: "scope must be one word, no spaces" };
+	const subject = parts.subject.trim();
+	if (!parts.bullets.length || parts.bullets.some((b) => !b.trim())) {
+		return { ok: false, error: "at least one body bullet is required — one point per line, no empty bullets" };
+	}
+	if (parts.bullets.some((b) => b.trim().startsWith("-"))) {
+		return { ok: false, error: "bullets must NOT start with \"-\" — the dash is added by the tool; write only the text after it" };
+	}
+	const message = `${parts.type}(${scope}): ${subject}\n\n${parts.bullets.map((b) => `- ${b.trim()}`).join("\n")}`;
+	// The assembled message goes through the same validator as everything
+	// else — subject length, capital-opening, all of it. One judge for all.
+	const check = validateCommitMessage(message);
+	if (!check.ok) return check;
+	return { ok: true, message };
+}
+
+/**
+ * Does this scope name something real in the project? Directory basenames
+ * one level deep plus root-level filenames without their extension. Loose
+ * on purpose — the point is catching typos and invented words, not policing
+ * a taxonomy. Reads the directory itself, no git needed.
+ */
+export function scopeCandidates(dirEntries: string[]): string[] {
+	return dirEntries
+		.filter((e) => !e.startsWith(".") && e !== "node_modules")
+		.map((e) => e.replace(/\.[^.]+$/, "").toLowerCase())
+		.filter((e) => e);
 }
 
 /**

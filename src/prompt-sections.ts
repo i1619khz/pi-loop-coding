@@ -48,10 +48,8 @@ export function registerPromptSections(rt: Runtime, intentLang: "zh" | "en") {
 		// The hook and the tool validation enforce format; this enforces VOICE.
 		sections["loop-coding-commit-style"] =
 			"<commit-style>\n" +
-			"Commit messages: type(scope): subject — scope is MANDATORY (feat(loop)/fix(gates)/refactor(state)), user ruling, no exceptions. The subject is ONE continuous sentence — verb first, object after, like a normal person describing what they did (添加xx设置 / 修复xx崩溃 / 改用xx实现). " +
-			"No spaces around Chinese-English boundaries in the subject (关闭goal前 not 关闭 goal 前). " +
-			"Never chain clauses with dashes, commas-plus-conjunctions, or english-style structure; never mix spoken and bookish registers; detail goes in the body, not the subject. " +
-			"If the subject needs punctuation gymnastics to hold together, it is two thoughts — split them or cut one.\n" +
+			"Commit with the commit tool's structured parts — never hand-write the message: type from the fixed list, scope a real lowercase file/dir of the project (README.md → readme), subject ONE continuous sentence verb-first (添加xx设置 / 修复xx崩溃 / 改用xx实现), body as bullets — the tool adds the dashes. " +
+			"Subject rules: no spaces around Chinese-English boundaries (关闭goal前 not 关闭 goal 前); a complete readable sentence, verbs whole (开启 not 开); no dashes or comma-chains; detail belongs in the bullets, not the subject.\n" +
 			"</commit-style>";
 		return undefined;
 	});

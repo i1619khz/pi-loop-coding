@@ -39,24 +39,46 @@ if (test.code !== 0) {
 // 3. every commit message in history conforms to conventional commits —
 // the same rules the commit tool enforces, applied to the past. Printed as
 // named output so acceptance proofs can anchor on it.
-const log = run("git", ["log", "--format=%s"]);
+const log = run("git", ["log", "--format=%s%x1f%b%x1e"]);
 if (log.code !== 0) {
 	console.error("git log failed");
 	failed = true;
 } else {
 	const types = "(?:feat|fix|docs|dx|style|refactor|perf|test|workflow|build|ci|chore|types|wip|release)";
-	const subjects = log.out.split("\n").filter((l) => l.trim());
-	const bad = subjects.filter((s) => {
-		const m = s.match(new RegExp(`^${types}(\\(.+\\))?: (.*)$`));
-		if (!m) return true;
+	const records = log.out.split("\x1e").filter((r) => r.trim());
+	const bad = [];
+	for (const rec of records) {
+		const [s, body] = rec.split("\x1f");
+		const subj = (s ?? "").trim();
+		if (!subj) continue;
+		const m = subj.match(new RegExp(`^${types}(\\(.+\\))?: (.*)$`));
+		if (!m) {
+			bad.push(subj);
+			continue;
+		}
 		// scope is mandatory — user ruling, stricter than vue
-		if (!m[1]) return true;
-		if (!m[2] || m[2].length > 50) return true;
+		if (!m[1] || /[A-Z\s]/.test(m[1])) {
+			bad.push(subj);
+			continue;
+		}
+		if (!m[2] || m[2].length > 50) {
+			bad.push(subj);
+			continue;
+		}
 		// same rule as the hook and the plugin: only the subject's opening
 		// letter is policed — proper nouns mid-subject are legitimate
-		if (/^[A-Z]/.test(m[2])) return true;
-		return false;
-	});
+		if (/^[A-Z]/.test(m[2])) {
+			bad.push(subj);
+			continue;
+		}
+		// body discipline: every content line must be a dash bullet
+		const bodyLines = (body ?? "").split("\n").filter((l) => l.trim());
+		if (bodyLines.some((l) => !l.trim().startsWith("- "))) {
+			bad.push(subj);
+			continue;
+		}
+	}
+	const subjects = records.map((r) => (r.split("\x1f")[0] ?? "").trim()).filter(Boolean);
 	if (bad.length > 0) {
 		console.error(`commit messages violating the format (${bad.length}):`);
 		for (const b of bad.slice(0, 10)) console.error(`  ✘ ${b}`);

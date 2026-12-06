@@ -1,33 +1,81 @@
 /**
- * tool-commit.ts — the commit tool. Message passes to git argv directly,
- * no shell, no temp file — escaping bugs are structurally impossible.
- * Never auto-fires; the message is always caller-written.
+ * tool-commit.ts — the commit tool, structured. The fixed parts of the
+ * message (type vocabulary, parentheses, dash bullets) are chosen or
+ * generated, never model-written; only the free words (scope, subject,
+ * bullet texts) come from the caller, and they get validated. The tool
+ * result previews the exact committed message so a malformed commit never
+ * lands silently. Message passes to git argv directly, no shell.
  */
 
+import { readdirSync, statSync } from "node:fs";
+import { join } from "node:path";
 import { Type } from "typebox";
 import type { Runtime } from "./runtime.ts";
-import { createCommit } from "./state/git.ts";
+import { COMMIT_TYPES, composeCommitMessage, createCommit, scopeCandidates } from "./state/git.ts";
+
+/** Real files and directories at the project root — the scope vocabulary. */
+function realScopeCandidates(cwd: string): string[] {
+	try {
+		const entries = readdirSync(cwd);
+		const names: string[] = [];
+		for (const e of entries) {
+			names.push(e);
+			// one level of directories joins the vocabulary too (src/state → state)
+			try {
+				if (!e.startsWith(".") && statSync(join(cwd, e)).isDirectory() && e !== "node_modules") {
+					for (const sub of readdirSync(join(cwd, e))) names.push(sub);
+				}
+			} catch {
+				/* unreadable dir — skip */
+			}
+		}
+		return scopeCandidates(names);
+	} catch {
+		return [];
+	}
+}
 
 export function registerCommitTool(rt: Runtime) {
 	rt.pi.registerTool({
 		name: "commit",
 		label: "Commit",
-		description: `Commit code to git. The message goes to git argv directly, no shell — multiline, quotes, hash signs, Chinese, nothing breaks.
-- message is required: it IS the commit message, don't build it with scripts;
-- files is optional: which files to commit; omit it to commit all current changes (git add -A first);
-- on success returns the commit hash and change stats.
-Discipline: this tool only acts when explicitly called, never auto-commits; the caller writes the message.`,
+		description: `Commit code to git with a STRUCTURED message — you supply the parts, the tool assembles the format.
+- type: pick one of ${COMMIT_TYPES.join("/")};
+- scope: one lowercase word naming where the change struck — a real file or directory of this project (extension dropped: README.md → readme);
+- subject: one continuous sentence, verb first (添加xx / 修复xx / 改用xx), ≤50 chars, no uppercase opening, no spaces at Chinese-English boundaries;
+- bullets: 1+ body lines, one point each, WITHOUT the leading dash (the tool adds "- ");
+- files: optional, omit to commit everything (git add -A).
+The result previews the exact message that was committed. Never auto-commits; only fire when the work is actually done.`,
 		parameters: Type.Object({
-			message: Type.String({ description: "the commit message, passed as-is to git — may contain multiline/quotes/hash/Chinese" }),
+			type: Type.String({ description: `one of: ${COMMIT_TYPES.join(", ")}` }),
+			scope: Type.String({ description: "one lowercase word — a real file/dir of the project, extension dropped" }),
+			subject: Type.String({ description: "one continuous sentence, verb first, ≤50 chars" }),
+			bullets: Type.Array(Type.String(), { description: "body points, one per line, no leading dash" }),
 			files: Type.Optional(Type.Array(Type.String(), { description: "file paths to commit; omit to commit all changes" })),
 		}),
 		async execute(_id, params, _signal, _onUpdate, ctx) {
 			const fail = (error: string) => ({ content: [{ type: "text" as const, text: `❌ ${error}` }], details: {}, isError: true });
-			const r = await createCommit(rt.gitExec, ctx.cwd, params.message ?? "", params.files);
+			const composed = composeCommitMessage({ type: params.type, scope: params.scope, subject: params.subject, bullets: params.bullets });
+			if (!composed.ok) return fail(composed.error);
+			// Scope reality check: it must name a real file or directory of this
+			// project. Not a taxonomy police — a typo catcher. The candidates
+			// list comes with the refusal so the fix is one read away.
+			const candidates = realScopeCandidates(ctx.cwd);
+			if (candidates.length > 0 && !candidates.includes(params.scope)) {
+				return fail(`scope "${params.scope}" doesn't match any real file or directory here — pick one of: ${candidates.join(", ")}`);
+			}
+			const r = await createCommit(rt.gitExec, ctx.cwd, composed.message, params.files);
 			if (!r.ok) return fail(r.error ?? "commit failed");
+			// Preview: the exact bytes git received, so nothing about the
+			// assembly is trust-me. This IS the commit, verbatim.
 			return {
-				content: [{ type: "text" as const, text: `✅ committed ${r.hash} —— ${r.statLine}\nbranch: ${r.branch ?? "detached"}` }],
-				details: { hash: r.hash },
+				content: [
+					{
+						type: "text" as const,
+						text: `✅ committed ${r.hash} —— ${r.statLine}\nbranch: ${r.branch ?? "detached"}\n\ncommitted message, verbatim:\n${composed.message}`,
+					},
+				],
+				details: { hash: r.hash, message: composed.message },
 			};
 		},
 	});

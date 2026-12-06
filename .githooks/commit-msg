@@ -17,7 +17,8 @@ const TYPE_LIST = "feat fix docs dx style refactor perf test workflow build ci c
 
 const msgFile = process.argv[2];
 if (!msgFile) process.exit(0);
-const firstLine = readFileSync(msgFile, "utf-8").trim().split("\n")[0];
+const raw = readFileSync(msgFile, "utf-8");
+const firstLine = raw.trim().split("\n")[0];
 
 function fail(reason) {
 	console.error(`✘ commit rejected — ${reason}`);
@@ -26,12 +27,24 @@ function fail(reason) {
 	process.exit(1);
 }
 
+const lines = raw.replace(/\r\n/g, "\n").split("\n");
 const m = firstLine.match(/^(?:revert: )?([a-z]+)(\(.+\))?: (.*)$/);
 if (!m) fail('bad format — no "type(scope): " prefix');
 const [, type, scope, subject] = m;
 if (!scope) fail('missing scope — write "type(scope): subject", e.g. "feat(loop): ..."');
+if (/[A-Z]/.test(scope)) fail("scope must be lowercase");
+if (/\s/.test(scope)) fail("scope must be one word, no spaces");
 if (!TYPES.test(type)) fail(`unknown type "${type}"`);
 if (!subject) fail("empty subject");
 if (subject.length > 50) fail(`subject is ${subject.length} chars, cap is 50`);
 if (/^[A-Z]/.test(subject)) fail("subject must not start with a capital letter — proper nouns mid-subject like README are fine");
+// body discipline: every content line after the blank separator must be
+// a dash bullet — one point per line, no free paragraphs.
+if (lines.length > 1 && lines.some((l, i) => i > 0 && l.trim())) {
+	if (lines[1] !== "") fail("the body must start after one blank line under the header");
+	const bodyLines = lines.slice(2).filter((l) => l.trim());
+	if (bodyLines.length === 0) fail("a body that is only blank lines is no body — write bullets or drop it");
+	const nonBullet = bodyLines.find((l) => !l.startsWith("- "));
+	if (nonBullet) fail(`body lines must all start with "- " — this line doesn't: "${nonBullet.slice(0, 40)}"`);
+}
 process.exit(0);
