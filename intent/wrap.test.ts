@@ -41,3 +41,20 @@ test("intent field is stripped before delegating — original never sees i", () 
 	assert.ok(!seenKeys.includes("i"), `i must be stripped, got keys: ${seenKeys}`);
 	assert.ok(seenKeys.includes("path"));
 });
+
+test("result rendering untouched — wrapped tool inherits renderResult by identity", async () => {
+	const { createReadToolDefinition } = await import("@earendil-works/pi-coding-agent");
+	const { registerIntentWrappedTools } = await import("./wrap.ts");
+	const original = createReadToolDefinition(process.cwd());
+	assert.ok(original.renderResult, "builtin read ships a renderResult");
+
+	// Capture actual registrations through a fake pi — no mocks of our own logic.
+	const registered = new Map<string, { renderResult?: unknown; renderCall?: unknown; name: string }>();
+	const fakePi = { registerTool: (def: { name: string; renderResult?: unknown; renderCall?: unknown }) => registered.set(def.name, def) };
+	registerIntentWrappedTools(fakePi as never, process.cwd(), "zh");
+
+	const wrappedRead = registered.get("read")!;
+	assert.ok(wrappedRead, "read must be registered");
+	assert.equal(wrappedRead.renderResult, original.renderResult, "renderResult must be the same function object — untouched");
+	assert.notEqual(wrappedRead.renderCall, original.renderCall, "renderCall IS wrapped — that is the point");
+});
