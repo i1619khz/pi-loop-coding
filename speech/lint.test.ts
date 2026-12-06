@@ -91,6 +91,10 @@ test("speech prompt section — short enough to ride the cache diff", () => {
 	const src = readFileSync("index.ts", "utf-8");
 	const marker = 'sections["loop-coding-speech"]';
 	assert.ok(src.includes(marker), "speech section is wired into index.ts");
+	// the rulebook itself must cite its banned words in 「」 — verbatim
+	// quotation of the rules must satisfy the citation exemption, or the
+	// gate punishes the mechanism for explaining itself (seen live twice)
+	assert.ok(src.includes("「抓手」"), "banned words wear quotes in the rulebook");
 });
 
 test("speech ledger — interception details carry words and running total", () => {
