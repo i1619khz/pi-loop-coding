@@ -57,6 +57,18 @@ test("collectAssistantSpeech — earlier turns are out of scope", () => {
 	assert.ok(speech.includes("刚说的"));
 });
 
+test("editing discipline prompt — present, names the rule, stays short", () => {
+	const src = readFileSync("index.ts", "utf-8");
+	const marker = 'sections["loop-coding-editing"]';
+	assert.ok(src.includes(marker), "editing section is wired into index.ts");
+	assert.ok(src.includes("不许写文件"), "the actual prohibition is in the text");
+	// the whole injected block must stay small — a sermon about restraint
+	// that wastes prompt budget is self-refuting
+	const start = src.indexOf(marker);
+	const block = src.slice(start, start + 900);
+	assert.ok(block.includes("</editing>"), "block closes within 900 chars — short enough");
+});
+
 test("speech prompt section — short enough to ride the cache diff", () => {
 	// the injected rule must stay small: volatile sections cost cache, and a
 	// sermon about brevity that isn't brief is self-refuting
