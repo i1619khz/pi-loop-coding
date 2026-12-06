@@ -22,8 +22,8 @@ test("first nudge fires with the calm wording", () => {
 	const d = decideNoGoalNudge({ hasGoal: false, mutationSeq: 3, nudgeCount: 0 });
 	assert.equal(d.fire, true);
 	assert.equal(d.count, 1);
-	assert.match(d.text, /没有立过 goal/);
-	assert.doesNotMatch(d.text, /第 \d+ 次/);
+	assert.match(d.text, /without any goal/);
+	assert.doesNotMatch(d.text, /#\d/);
 });
 
 test("second nudge must not repeat verbatim — it carries the count", () => {
@@ -31,8 +31,8 @@ test("second nudge must not repeat verbatim — it carries the count", () => {
 	const second = decideNoGoalNudge({ hasGoal: false, mutationSeq: 6, nudgeCount: first.count });
 	assert.equal(second.fire, true);
 	assert.notEqual(second.text, first.text);
-	assert.match(second.text, /第 2 次/);
-	assert.match(second.text, /提醒过 1 次/);
+	assert.match(second.text, /#2/);
+	assert.match(second.text, /reminded 1 time/);
 });
 
 test("escalation keeps incrementing and offers the explicit quick-fix out", () => {
@@ -43,7 +43,7 @@ test("escalation keeps incrementing and offers the explicit quick-fix out", () =
 		assert.equal(count, expected);
 	}
 	const third = decideNoGoalNudge({ hasGoal: false, mutationSeq: 10, nudgeCount: 2 });
-	assert.match(third.text, /随手快改/);
+	assert.match(third.text, /quick edit/);
 });
 
 test("goal creation silences the nudge", () => {
@@ -80,7 +80,7 @@ test("unconfirmed human in blockers — close failure must name what's missing",
 	state.evidence.push({ id: 1, goalId: 1, mutationSeq: 0, at: "", command: ["node", "x"], exitCode: 0, outputTail: "ok", truncated: false, killed: false });
 	const report = store.reconcileGoal(state, { humanConfirmed: [] });
 	assert.equal(report.canClose, false);
-	assert.ok(report.blockers.some((b) => b.includes("人审")), `blockers must mention human confirmation, got: ${JSON.stringify(report.blockers)}`);
+	assert.ok(report.blockers.some((b) => b.includes("human confirmation")), `blockers must mention human confirmation, got: ${JSON.stringify(report.blockers)}`);
 });
 
 test("hollow confirm logged — the hollow event becomes public record", () => {
@@ -94,7 +94,7 @@ test("hollow confirm logged — the hollow event becomes public record", () => {
 	store.logHollowConfirm(state, 3, 150);
 	const log = state.goal?.amendments.find((a) => a.what.includes("150ms"));
 	assert.ok(log, "hollow confirmation must appear in amendments");
-	assert.match(log.what, /无效确认/);
+	assert.match(log.what, /invalid/);
 });
 
 test("nonce challenge: correct answer confirms", () => {
@@ -122,7 +122,7 @@ test("nonce failure becomes public record in amendments", () => {
 		{ n: 3, kind: "human", text: "human only" },
 	], ["node", "x"]);
 	logNonceFailure(state, 3, "0000");
-	assert.ok(state.goal?.amendments.some((a) => a.what.includes("nonce 挑战收到错误答案")));
+	assert.ok(state.goal?.amendments.some((a) => a.what.includes("nonce challenge got a wrong answer")));
 });
 
 // ---------------------------------------------------------------------------
@@ -195,7 +195,7 @@ test("blocked todo cannot start — the dependency graph bites", () => {
 	// dependent is #2, blocked by #1 which is still pending
 	const r = store.startTodo(state, 2);
 	assert.equal(r.ok, false);
-	if (!r.ok) assert.match(r.error, /前置步骤/);
+	if (!r.ok) assert.match(r.error, /prerequisite/);
 	// after completing #1, #2 may start
 	store.startTodo(state, 1);
 	store.completeTodo(state, 1);
@@ -237,7 +237,7 @@ test("in_progress exclusivity survives the reducer rewrite", () => {
 	assert.equal(store.startTodo(state, 1).ok, true);
 	const r = store.startTodo(state, 2);
 	assert.equal(r.ok, false);
-	if (!r.ok) assert.match(r.error, /一次只做一步/);
+	if (!r.ok) assert.match(r.error, /one at a time/);
 });
 
 // ---------------------------------------------------------------------------
@@ -292,7 +292,7 @@ test("branch mode commit hint fires only when branch-mode active and tree dirty"
 		return st;
 	};
 	// branch mode commit hint: dirty tree under branch mode → remind
-	assert.ok(branchModeCommitHint(s(), true)?.includes("commit 工具"));
+	assert.ok(branchModeCommitHint(s(), true)?.includes("commit tool"));
 	// clean tree → silence
 	assert.equal(branchModeCommitHint(s(), false), null);
 	// non-branch mode → silence even when dirty

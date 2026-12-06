@@ -40,7 +40,7 @@ import { projectToFile } from "./persist/projection.ts";
 import { createBranch, createCommit, gitStatus, goalBranchName, mergeBase, type GitExec } from "./state/git.ts";
 import { intentPromptGuideline, intentRendererResolver, registerIntentWrappedTools } from "./intent/wrap.ts";
 import { loopToolRendererResolver } from "./render/loop-render.ts";
-import { collectAssistantSpeech, composeJargonNudge, composeSpeechPrompt, jargonLedgerDetails, scanJargon } from "./speech/lint.ts";
+import { collectAssistantSpeech, composeInputRefusal, composeJargonNudge, composeSpeechPrompt, jargonLedgerDetails, scanJargon, scanJargonFields } from "./speech/lint.ts";
 
 export default function loopCoding(pi: ExtensionAPI) {
 	/** Minimal git runner over pi.exec — never shell, never mutating beyond checkout -b. */
@@ -97,23 +97,23 @@ export default function loopCoding(pi: ExtensionAPI) {
 	// -----------------------------------------------------------------------
 
 	const CriterionSchema = Type.Object({
-		n: Type.Number({ description: "稳定序号,1 起" }),
+		n: Type.Number({ description: "stable ordinal, starts at 1" }),
 		kind: Type.Union([Type.Literal("machine"), Type.Literal("review"), Type.Literal("human")], {
-			description: "验证方式:machine=verify命令exit code;review=隔离审查判定;human=只有用户能判",
+			description: "how verified: machine=verify command exit code; review=isolated reviewer; human=only the user can judge",
 		}),
-		text: Type.String({ description: "自然语言验收标准" }),
-		proof: Type.Optional(Type.String({ description: "machine 类可选:验证输出中必须出现的具名用例子串" })),
+		text: Type.String({ description: "acceptance criterion in plain words" }),
+		proof: Type.Optional(Type.String({ description: "machine-kind optional: named-test substring the verify output must contain" })),
 	});
 
 	pi.registerTool({
 		name: "loop",
 		label: "Loop",
-		description: `开发流程记录工具。规矩:先定 goal(要做什么、做到什么程度算完),再拆步骤,一步步做,做完要验证,全部验收标准过了才算完。
-- 同一时间只能有一个进行中的 goal;想换目标,先把当前的做完或作废;
-- 步骤(todo)必须属于某个 goal;同一时间只能做一步;
-- 说做完了没用:要跑 verify 验证命令,通过了才算数;
-- 验证通过后只要再改过任何文件,之前的验证就作废,必须重跑;
-- 作废、改验收标准都可以,但必须写明原因,不许悄悄改。`,
+		description: `Work-process ledger tool. The rules: set a goal first (what to do, what counts as done), break it into steps, do them one at a time, verify when done, and only close when every acceptance criterion passes.
+- Only one active goal at a time; to switch, finish or abandon the current one first;
+- Steps (todos) must belong to a goal; only one in progress at a time;
+- Saying it's done means nothing: run verify, and only a pass counts;
+- Any file edit after a passing verify voids it — you must re-run;
+- Abandoning a goal or amending criteria is fine, but you must write down why — silent changes are the one illegal act.`,
 		parameters: Type.Object({
 			action: Type.Union(
 				[
@@ -132,31 +132,31 @@ export default function loopCoding(pi: ExtensionAPI) {
 					Type.Literal("close_goal"),
 					Type.Literal("get_status"),
 				] as const,
-				{ description: "操作类型" },
+				{ description: "action type" },
 			),
-			title: Type.Optional(Type.String({ description: "goal 标题(create_goal)" })),
-			requirement: Type.Optional(Type.String({ description: "需求重述:用户到底要什么,用用户的语言(create_goal)" })),
-			criteria: Type.Optional(Type.Array(CriterionSchema, { description: "验收标准 3-7 条,每条必须带 kind 标签(activate_goal/amend_criteria)" })),
-			verifyCommand: Type.Optional(Type.Array(Type.String(), { description: "验证命令数组,如 [\"npm\",\"test\"](activate_goal)" })),
-			branchMode: Type.Optional(Type.Boolean({ description: "分支模式:一个目标一个分支,审查按 PR 审。重活开,轻活不开(activate_goal)" })),
-			what: Type.Optional(Type.String({ description: "修订内容描述(amend_criteria)" })),
-			why: Type.Optional(Type.String({ description: "原因——作废和修改验收标准时必填,不许悄悄改" })),
+			title: Type.Optional(Type.String({ description: "goal title (create_goal)" })),
+			requirement: Type.Optional(Type.String({ description: "restated requirement: what the user actually wants, in the user's own words (create_goal)" })),
+			criteria: Type.Optional(Type.Array(CriterionSchema, { description: "3-7 acceptance criteria, each with a kind label (activate_goal/amend_criteria)" })),
+			verifyCommand: Type.Optional(Type.Array(Type.String(), { description: "verify command as argv array, e.g. [\"npm\",\"test\"] (activate_goal)" })),
+			branchMode: Type.Optional(Type.Boolean({ description: "branch mode: one goal one branch, review is PR-scoped. On for heavy work, off for light (activate_goal)" })),
+			what: Type.Optional(Type.String({ description: "what the amendment changes (amend_criteria)" })),
+			why: Type.Optional(Type.String({ description: "the reason — required when abandoning or amending, silent changes are illegal" })),
 			todos: Type.Optional(
 				Type.Array(
 					Type.Union([
 						Type.String(),
 						Type.Object({
-							text: Type.String({ description: "步骤文本" }),
-							activeForm: Type.Optional(Type.String({ description: "进行时展示语,如「正在写测试」" })),
-							description: Type.Optional(Type.String({ description: "详细说明" })),
-							blockedBy: Type.Optional(Type.Array(Type.Number(), { description: "前置步骤 id——它们完成前本步骤不能开始。不能引用同批次的步骤" })),
+							text: Type.String({ description: "step text" }),
+							activeForm: Type.Optional(Type.String({ description: "in-progress display text, e.g. 'writing the tests'" })),
+							description: Type.Optional(Type.String({ description: "detailed explanation" })),
+							blockedBy: Type.Optional(Type.Array(Type.Number(), { description: "prerequisite step ids — this step can't start before they complete. Cannot reference same-batch steps" })),
 						}),
 					]),
-					{ description: "步骤列表(add_todos):简单步骤直接写字符串,需要前置依赖或进行时展示语的用对象" },
+					{ description: "step list (add_todos): plain strings for simple steps, objects when you need dependencies or display text" },
 				),
 			),
-			rework: Type.Optional(Type.Boolean({ description: "是否返工追加项(add_todos)" })),
-			id: Type.Optional(Type.Number({ description: "todo id(start/complete/void)" })),
+			rework: Type.Optional(Type.Boolean({ description: "whether these are rework additions (add_todos)" })),
+			id: Type.Optional(Type.Number({ description: "todo id (start/complete/void)" })),
 		}),
 
 		async execute(_toolCallId, params, signal, _onUpdate, ctx) {
@@ -173,10 +173,15 @@ export default function loopCoding(pi: ExtensionAPI) {
 
 			switch (params.action) {
 				case "create_goal": {
-					if (!params.title || !params.requirement) return fail("create_goal 需要 title 和 requirement(需求重述)。");
+					if (!params.title || !params.requirement) return fail("create_goal needs title and requirement (the restated requirement).");
+					const goalLint = scanJargonFields([
+						["title", params.title],
+						["requirement", params.requirement],
+					]);
+					if (goalLint.length > 0) return fail(composeInputRefusal(goalLint));
 					const r = createGoal(state, params.title, params.requirement);
 					if ("error" in r) return fail(r.error);
-					return done(`📋 goal 草案 #${r.goal.id} 已立:「${r.goal.title}」\n下一步:侦察/澄清后用 activate_goal 冻结验收标准。`);
+					return done(`📋 goal draft #${r.goal.id} created: "${r.goal.title}"\nNext: recon/ask if needed, then activate_goal to freeze acceptance criteria.`);
 				}
 				case "activate_goal": {
 					// Branch mode: create the goal's branch BEFORE freezing — the
@@ -185,51 +190,57 @@ export default function loopCoding(pi: ExtensionAPI) {
 					let branchOpts: { branchMode?: boolean; branchName?: string; baseBranch?: string } | undefined;
 					if (params.branchMode) {
 						const st = await gitStatus(gitExec, ctx.cwd);
-						if (!st.isRepo) return fail("分支模式需要项目在 git 仓库里——当前目录不是仓库。");
-						if (st.dirty) return fail("工作区还有没提交的改动——分支模式要求干净起步,先提交或暂存再激活。");
+						if (!st.isRepo) return fail("branch mode needs the project inside a git repo — this directory isn't one.");
+						if (st.dirty) return fail("the working tree has uncommitted changes — branch mode requires a clean start, commit or stash before activating.");
 						const goalId = state.goal?.id ?? state.nextGoalId;
 						const branchName = goalBranchName(goalId, state.goal?.title ?? "goal");
 						const createErr = await createBranch(gitExec, ctx.cwd, branchName);
 						if (createErr) return fail(createErr);
 						branchOpts = { branchMode: true, branchName, baseBranch: st.branch ?? "main" };
 					}
+					const critLint = scanJargonFields((params.criteria ?? []).map((c) => [`criterion ${c.n}`, c.text] as [string, string]));
+					if (critLint.length > 0) return fail(composeInputRefusal(critLint));
 					const r = activateGoal(state, (params.criteria ?? []) as Criterion[], params.verifyCommand, branchOpts);
 					if (!r.ok) return fail(r.error);
-					const branchLine = branchOpts ? `\n分支模式:已在 ${branchOpts.branchName} 上(基分支 ${branchOpts.baseBranch})。每个步骤完成记得提交;合并回主分支由你自己来。` : "";
-					return done(`🎯 goal 已激活,验收标准冻结(${state.goal?.criteria.length} 条)。${branchLine}\n下一步:add_todos 分解步骤,获批后执行。`);
+					const branchLine = branchOpts ? `\nBranch mode: on ${branchOpts.branchName} (base ${branchOpts.baseBranch}). Commit at each step completion; merging back is the user's job.` : "";
+					return done(`🎯 goal activated, acceptance criteria frozen (${state.goal?.criteria.length}).${branchLine}\nNext: add_todos to break it into steps.`);
 				}
 				case "amend_criteria": {
-					if (!params.what || !params.why) return fail("修改验收标准必须写清楚:what 改了什么,why 为什么改。不许做着做着悄悄把标准放宽。");
+					if (!params.what || !params.why) return fail("amending criteria requires both: what changed and why. Quietly loosening standards mid-work is the exact fraud this prevents.");
 					const r = amendCriteria(state, params.what, params.why, (params.criteria ?? []) as Criterion[]);
 					if (!r.ok) return fail(r.error);
-					return done(`✏️ 验收标准已修改并记录:${params.what}`);
+					return done(`✏️ criteria amended and logged: ${params.what}`);
 				}
 				case "set_verify_command": {
-					if (!params.verifyCommand?.length) return fail("set_verify_command 需要 verifyCommand 数组,如 [\"node\",\"test.js\"]。");
-					if (!params.why) return fail("换验证命令要写原因(why)。");
+					if (!params.verifyCommand?.length) return fail("set_verify_command needs a verifyCommand array, e.g. [\"node\",\"test.js\"].");
+					if (!params.why) return fail("changing the verify command needs a reason (why).");
 					const r = updateVerifyCommand(state, params.verifyCommand, params.why);
 					if (!r.ok) return fail(r.error);
-					return done(`🔧 验证命令已更换并记录:${params.verifyCommand.join(" ")}`);
+					return done(`🔧 verify command changed and logged: ${params.verifyCommand.join(" ")}`);
 				}
 				case "abandon_goal": {
-					if (!params.why) return fail("作废 goal 必须给理由(why)——作废是合法决定,但必须显式。");
+					if (!params.why) return fail("abandoning a goal requires a reason (why) — abandonment is a legal decision, but it must be explicit.");
 					const r = abandonGoal(state, params.why);
 					if (!r.ok) return fail(r.error);
-					return done(`🗑️ goal 已作废:${params.why}\n记录保留在 .loop-coding/todo/ 里。`);
+					return done(`🗑️ goal abandoned: ${params.why}\nThe record stays in .loop-coding/todo/.`);
 				}
 				case "add_todos": {
-					if (!params.todos?.length) return fail("add_todos 需要 todos 数组。");
+					if (!params.todos?.length) return fail("add_todos needs a todos array.");
+					const todoLint = scanJargonFields(
+						params.todos.map((entry, i) => [`todo ${i + 1}`, typeof entry === "string" ? entry : entry.text] as [string, string]),
+					);
+					if (todoLint.length > 0) return fail(composeInputRefusal(todoLint));
 					const items = params.todos.map((entry) =>
 						typeof entry === "string" ? { text: entry, rework: params.rework } : { ...entry, rework: params.rework },
 					);
 					const r = addTodos(state, items);
 					if (!r.ok) return fail(r.error);
-					return done(`📝 已追加 ${params.todos.length} 个步骤${params.rework ? "(返工)" : ""}。start_todo 开始第一个。`);
+					return done(`📝 added ${params.todos.length} step(s)${params.rework ? " (rework)" : ""}. start_todo the first one.`);
 				}
 				case "start_todo": {
 					const r = startTodo(state, params.id ?? -1);
 					if (!r.ok) return fail(r.error);
-					return done(`▶ 步骤 #${params.id} 进行中。`);
+					return done(`▶ step #${params.id} in progress.`);
 				}
 				case "complete_todo": {
 					const r = completeTodo(state, params.id ?? -1);
@@ -239,29 +250,29 @@ export default function loopCoding(pi: ExtensionAPI) {
 					const st = await gitStatus(gitExec, ctx.cwd);
 					const decision = branchModeCommitHint(state, st.dirty);
 					const hint = decision ? `\n💡 ${decision}` : "";
-					return done(`✅ 步骤 #${params.id} 完成。${hint}`);
+					return done(`✅ step #${params.id} completed.${hint}`);
 				}
 				case "void_todo": {
-					if (!params.why) return fail("作废步骤必须给理由(why)。");
+					if (!params.why) return fail("voiding a step requires a reason (why).");
 					const r = voidTodo(state, params.id ?? -1, params.why);
 					if (!r.ok) return fail(r.error);
-					return done(`〜 步骤 #${params.id} 作废:${params.why}`);
+					return done(`〜 step #${params.id} voided: ${params.why}`);
 				}
 				case "verify": {
 					const goal = state.goal;
-					if (!goal?.verifyCommand?.length) return fail("goal 没有验证命令——activate_goal 时应提供 verifyCommand。");
+					if (!goal?.verifyCommand?.length) return fail("the goal has no verify command — activate_goal should have been given verifyCommand.");
 					// Branch mode discipline: verification must pin a committed,
 					// reproducible state — uncommitted changes make "what was
 					// verified" unknowable. The user commits; we never do it for them.
 					let gitHead: string | undefined;
 					if (goal.branchMode) {
 						const st = await gitStatus(gitExec, ctx.cwd);
-						if (!st.isRepo) return fail("分支模式的 goal 但当前目录不在 git 仓库里。");
+						if (!st.isRepo) return fail("branch-mode goal but the current directory isn't in a git repo.");
 						if (st.branch !== goal.branchName) {
-							return fail(`当前不在目标分支上(在 ${st.branch ?? "分离头"},应在 ${goal.branchName})——切回去再验证,别在错的代码上验收。`);
+							return fail(`not on the goal branch (on ${st.branch ?? "detached HEAD"}, should be ${goal.branchName}) — switch back before verifying; don't accept the wrong code.`);
 						}
 						if (st.dirty) {
-							return fail("工作区还有没提交的改动——分支模式下,验证必须针对提交过的确定状态。先 git commit(提交信息你自己写),再跑 verify。");
+							return fail("the working tree has uncommitted changes — in branch mode, verify must target a committed, reproducible state. Commit first (you write the message), then run verify.");
 						}
 						gitHead = st.head ?? undefined;
 					}
@@ -286,19 +297,19 @@ export default function loopCoding(pi: ExtensionAPI) {
 						killed: result.killed,
 					});
 					if (result.code === 0) {
-						const hashNote = gitHead ? `,代码状态 ${gitHead.slice(0, 8)}` : "";
+						const hashNote = gitHead ? `, tree at ${gitHead.slice(0, 8)}` : "";
 						return done(
-							`✅ verify 通过(exit 0,验证记录 #${ev.id}${hashNote})。\n` +
-								`⚠️ 从现在起只要再改任何文件,这次验证就作废,交付前必须重跑。\n输出尾部:\n${tail.slice(-800)}`,
+							`✅ verify passed (exit 0, evidence #${ev.id}${hashNote}).\n` +
+								`⚠️ Any file edit from now on voids this verification — re-run before delivering.\nOutput tail:\n${tail.slice(-800)}`,
 						);
 					}
-					const circuit = state.circuitFailures >= 2 ? `\n🚨 同一个错误已经连续出现 ${state.circuitFailures} 次——别再原样重试了,换个思路,或者问用户。` : "";
-					return done(`❌ verify 失败(exit ${result.code},证据 #${ev.id})。失败输出尾部:\n${tail.slice(-1200)}${circuit}`);
+					const circuit = state.circuitFailures >= 2 ? `\n🚨 the same failure has hit ${state.circuitFailures} times in a row — stop retrying the same thing, try a different approach or ask the user.` : "";
+					return done(`❌ verify failed (exit ${result.code}, evidence #${ev.id}). Failure output tail:\n${tail.slice(-1200)}${circuit}`);
 				}
 				case "review": {
 					const goal = state.goal;
-					if (!goal || goal.status !== "active") return fail("没有 active goal 可审查。");
-					if (!goal.criteria.some((c) => c.kind === "review")) return fail("这个 goal 没有 [review] 类标准,不需要隔离审查。");
+					if (!goal || goal.status !== "active") return fail("no active goal to review.");
+					if (!goal.criteria.some((c) => c.kind === "review")) return fail("this goal has no [review] criteria — no isolated review needed.");
 					state.phase = "review";
 					const { runReviewer, parseVerdict } = await import("./review/reviewer.ts");
 					// Branch mode: the reviewer has no bash, so we compute the
@@ -310,7 +321,7 @@ export default function loopCoding(pi: ExtensionAPI) {
 						const range = `${mb ?? goal.baseBranch}...HEAD`;
 						const diff = await gitExec("git", ["diff", range], ctx.cwd);
 						const stat = await gitExec("git", ["diff", "--stat", range], ctx.cwd);
-						const diffText = (stat.stdout + "\n" + diff.stdout).slice(0, 8000) || "(diff 为空——分支上还没有提交,审查没有对象)";
+						const diffText = (stat.stdout + "\n" + diff.stdout).slice(0, 8000) || "(empty diff — no commits on the branch yet, nothing to review)";
 						diffContext = { baseBranch: goal.baseBranch, branchName: goal.branchName, diffText };
 					}
 					// Inherit the HOST session's model — hard-learned: without this
@@ -330,13 +341,13 @@ export default function loopCoding(pi: ExtensionAPI) {
 						unreliable: verdict.unreliable || !spawnOk,
 					});
 					if (verdict.unreliable || !spawnOk) {
-						return done(`⚠️ review 跑完了但输出无法解析,不能作数(审查员没按格式输出)。\n原始输出尾部:\n${verdict.rawTail.slice(-600)}`);
+						return done(`⚠️ review ran but its output can't be parsed — doesn't count (the reviewer didn't answer in format).\nRaw output tail:\n${verdict.rawTail.slice(-600)}`);
 					}
 					if (verdict.passed) {
-						return done(`✅ review 通过。注意:此后任何文件修改都会让本次 review 过期。`);
+						return done(`✅ review passed. Note: any file edit after this expires the review.`);
 					}
 					const notes = verdict.perCriterion.filter((p) => p.verdict === "fail").map((p) => `  ${p.n}. ${p.note}`).join("\n");
-					return done(`❌ review 未通过,问题:\n${notes}\n修复后需要重新 verify 并重新 review。\n审查员输出尾部(诊断用):\n${verdict.rawTail.slice(-500)}`);
+					return done(`❌ review failed, issues:\n${notes}\nAfter fixing, verify again and review again.\nReviewer output tail (for diagnosis):\n${verdict.rawTail.slice(-500)}`);
 				}
 				case "reconcile": {
 					const report = reconcileGoal(state, { humanConfirmed: [] });
@@ -346,11 +357,11 @@ export default function loopCoding(pi: ExtensionAPI) {
 					});
 					const downgrades = (state.goal?.amendments ?? []).filter((a) => a.downgrade);
 					if (downgrades.length) {
-						lines.push("\n⚠️⚠️ 验收标准被降级过——关闭时必须在报告里向用户明说:");
-						for (const a of downgrades) lines.push(`  ⚠️ ${a.what}(原因:${a.why})`);
+						lines.push("\n⚠️⚠️ criteria were downgraded — the final report to the user must say so:");
+						for (const a of downgrades) lines.push(`  ⚠️ ${a.what} (reason: ${a.why})`);
 					}
-					lines.push(report.canClose ? "\n🎉 验收全部通过,可以 close_goal。" : `\n⛔ 还不能结束:\n${report.blockers.map((b) => `- ${b}`).join("\n")}`);
-					return done(`📊 验收核对:\n${lines.join("\n")}`);
+					lines.push(report.canClose ? "\n🎉 all criteria pass — close_goal is allowed." : `\n⛔ can't finish yet:\n${report.blockers.map((b) => `- ${b}`).join("\n")}`);
+					return done(`📊 acceptance reconciliation:\n${lines.join("\n")}`);
 				}
 				case "close_goal": {
 					// Human criteria: only the user can confirm them — the model
@@ -367,6 +378,9 @@ export default function loopCoding(pi: ExtensionAPI) {
 							// auxiliary signal (instant correct answers are suspect
 							// but not disqualifying — the nonce is the proof).
 							const nonce = makeNonce();
+							// NOTE: this dialog is user-facing UI, not model-facing text —
+							// it stays Chinese per the language boundary (model-facing
+							// English, user-facing Chinese).
 							const input = await ctx.ui.input(
 								`人审·标准 ${c.n}:${c.text} —— 确认满足就输入数字 ${nonce}`,
 								`输入 ${nonce} 表示确认;别的或留空视为未确认`,
@@ -375,35 +389,35 @@ export default function loopCoding(pi: ExtensionAPI) {
 							if (outcome.confirmed) humanConfirmed.push(c.n);
 							if (outcome.wrongAnswer) {
 								logNonceFailure(state, c.n, input ?? "");
-								hollowNotes.push(`标准 ${c.n} 的 nonce 挑战答错了(不像人在操作)——不算数,已存档`);
+								hollowNotes.push(`criterion ${c.n}'s nonce challenge was answered wrong (doesn't look human) — doesn't count, logged`);
 							}
 						}
 					}
 					const report = reconcileGoal(state, { humanConfirmed });
 					if (!report.canClose) {
-						const hollowPart = hollowNotes.length ? `\n空心确认记录:\n${hollowNotes.map((h) => `- ${h}`).join("\n")}\n` : "\n";
-						return fail(`验收没全过,不能关闭:\n${report.blockers.map((b) => `- ${b}`).join("\n")}${hollowPart}先解决这些问题,再 close_goal。`);
+						const hollowPart = hollowNotes.length ? `\nhollow-confirmation log:\n${hollowNotes.map((h) => `- ${h}`).join("\n")}\n` : "\n";
+						return fail(`acceptance incomplete, cannot close:\n${report.blockers.map((b) => `- ${b}`).join("\n")}${hollowPart}resolve these, then close_goal.`);
 					}
 					const r = closeGoal(state);
 					if (!r.ok) return fail(r.error);
 					const downgrades = (state.goal?.amendments ?? []).filter((a) => a.downgrade);
 					const downgradeNotice = downgrades.length
-						? `\n\n⚠️⚠️ 必须在给用户的最终报告里声明:验收标准在执行中被降级过 ${downgrades.length} 次:\n` +
-							downgrades.map((a) => `- ${a.what}(原因:${a.why})`).join("\n")
+						? `\n\n⚠️⚠️ you MUST declare in the final report to the user: criteria were downgraded ${downgrades.length} time(s) during execution:\n` +
+							downgrades.map((a) => `- ${a.what} (reason: ${a.why})`).join("\n")
 						: "";
-					return done(`🎉 goal「${state.goal?.title}」完成,记录已存档。${downgradeNotice}`);
+					return done(`🎉 goal "${state.goal?.title}" complete, record archived.${downgradeNotice}`);
 				}
 				case "get_status": {
 					const goal = state.goal;
-					if (!goal) return done("当前无 goal。create_goal 开始。");
+					if (!goal) return done("no goal right now. create_goal to begin.");
 					const todos = state.todos
 						.filter((t) => t.goalId === goal.id)
-						.map((t) => `${t.status === "completed" ? "✅" : t.status === "in_progress" ? "▶" : t.status === "voided" ? "〜" : "☐"} #${t.id} ${t.text}${t.voidReason ? `(作废:${t.voidReason})` : ""}`);
+						.map((t) => `${t.status === "completed" ? "✅" : t.status === "in_progress" ? "▶" : t.status === "voided" ? "〜" : "☐"} #${t.id} ${t.text}${t.voidReason ? ` (voided: ${t.voidReason})` : ""}`);
 					return done(
-						`🎯 goal #${goal.id}「${goal.title}」[${goal.status}] phase=${state.phase}\n` +
-							`验收标准:\n${goal.criteria.map((c) => `  ${c.n}. [${c.kind}] ${c.text}`).join("\n")}\n` +
-							`步骤:\n${todos.join("\n") || "  (无)"}\n` +
-							`(内部计数:修改次数=${state.mutationSeq},连续失败=${state.circuitFailures})`,
+						`🎯 goal #${goal.id} "${goal.title}" [${goal.status}] phase=${state.phase}\n` +
+							`acceptance criteria:\n${goal.criteria.map((c) => `  ${c.n}. [${c.kind}] ${c.text}`).join("\n")}\n` +
+							`steps:\n${todos.join("\n") || "  (none)"}\n` +
+							`(internal counters: mutations=${state.mutationSeq}, consecutive failures=${state.circuitFailures})`,
 					);
 				}
 			}
@@ -413,21 +427,21 @@ export default function loopCoding(pi: ExtensionAPI) {
 	pi.registerTool({
 		name: "commit",
 		label: "Commit",
-		description: `提交代码到 git。提交信息直接传给 git,不经过 shell——多行文本、引号、井号、中文,怎么写都不会坏。
-- message 必填,就是提交信息本身,不要用脚本拼字符串;
-- files 可选:指定提交哪些文件;不指定则提交当前全部改动(git add -A 后提交);
-- 成功后返回提交哈希和改动统计。
-纪律:这个工具只在被显式调用时动手,绝不自动提交;提交信息由调用方负责写清楚。`,
+		description: `Commit code to git. The message goes to git argv directly, no shell — multiline, quotes, hash signs, Chinese, nothing breaks.
+- message is required: it IS the commit message, don't build it with scripts;
+- files is optional: which files to commit; omit it to commit all current changes (git add -A first);
+- on success returns the commit hash and change stats.
+Discipline: this tool only acts when explicitly called, never auto-commits; the caller writes the message.`,
 		parameters: Type.Object({
-			message: Type.String({ description: "提交信息,原样作为 git commit message,可含多行/引号/井号/中文" }),
-			files: Type.Optional(Type.Array(Type.String(), { description: "要提交的文件路径;省略则提交全部改动" })),
+			message: Type.String({ description: "the commit message, passed as-is to git — may contain multiline/quotes/hash/Chinese" }),
+			files: Type.Optional(Type.Array(Type.String(), { description: "file paths to commit; omit to commit all changes" })),
 		}),
 		async execute(_id, params, _signal, _onUpdate, ctx) {
 			const fail = (error: string) => ({ content: [{ type: "text" as const, text: `❌ ${error}` }], details: {}, isError: true });
 			const r = await createCommit(gitExec, ctx.cwd, params.message ?? "", params.files);
-			if (!r.ok) return fail(r.error ?? "提交失败");
+			if (!r.ok) return fail(r.error ?? "commit failed");
 			return {
-				content: [{ type: "text" as const, text: `✅ 已提交 ${r.hash} —— ${r.statLine}\n分支:${r.branch ?? "detached"}` }],
+				content: [{ type: "text" as const, text: `✅ committed ${r.hash} —— ${r.statLine}\nbranch: ${r.branch ?? "detached"}` }],
 				details: { hash: r.hash },
 			};
 		},
@@ -468,8 +482,8 @@ export default function loopCoding(pi: ExtensionAPI) {
 		// fixed so they ride the cache-friendly section diff.
 		sections["loop-coding-editing"] =
 			"<editing>\n" +
-			"改文件只用 edit 和 write 两个工具。edit 一次调用可以改多处不相邻的地方,不需要写脚本批量改。" +
-			"bash 里跑的脚本(python、node、powershell)只许读和算,不许写文件——写的活全走 edit/write,让用户看得见每一笔。\n" +
+			"Edit files only with the edit and write tools. One edit call can change several separate spots — no scripts for batch edits. " +
+			"Scripts in bash (python, node, powershell) may only read and compute, never write files — all writing goes through edit/write so the user sees every change.\n" +
 			"</editing>";
 		return undefined;
 	});
@@ -515,9 +529,12 @@ export default function loopCoding(pi: ExtensionAPI) {
 		// Static per goal: the frozen contract. Never re-patched unless amended.
 		sections["loop-coding-goal"] = [
 			`<loop-goal id="${goal.id}">`,
-			`目标:${goal.title}`,
-			`需求:${goal.requirement}`,
-			`验收标准(已冻结,要改必须写明原因):`,
+			// Labels are machine-generated structure — English per the boundary;
+			// the title/requirement/criteria content stays in whatever language
+			// the user wrote it in, untouched.
+			`goal: ${goal.title}`,
+			`requirement: ${goal.requirement}`,
+			`acceptance criteria (frozen — any change needs a written reason):`,
 			...goal.criteria.map((c) => `  ${c.n}. [${c.kind}] ${c.text}`),
 			`</loop-goal>`,
 		].join("\n");
@@ -525,8 +542,8 @@ export default function loopCoding(pi: ExtensionAPI) {
 		const current = state.todos.find((t) => t.status === "in_progress");
 		const pending = state.todos.filter((t) => t.status === "pending");
 		sections["loop-coding-progress"] = [
-			current ? `当前在做:#${current.id} ${current.text}` : "当前没有进行中的步骤",
-			pending.length ? `还没做:${pending.map((t) => `#${t.id}`).join(",")}` : "没有待办步骤了",
+			current ? `in progress: #${current.id} ${current.text}` : "no step in progress",
+			pending.length ? `pending: ${pending.map((t) => `#${t.id}`).join(",")}` : "no pending steps",
 		].join("\n");
 		return undefined;
 	});
@@ -607,17 +624,17 @@ export default function loopCoding(pi: ExtensionAPI) {
 				const blockersText = report.blockers.map((b) => `- ${b}`).join("\n");
 				const content =
 					decision.count === 1
-						? `[loop-coding] 还不能结束:goal「${goal.title}」没有验收完:\n` +
+						? `[loop-coding] Can't finish yet: goal "${goal.title}" isn't fully accepted:\n` +
 							blockersText +
-							`\n你只有三个选择:\n` +
-							`1. 把缺的补上:跑 verify,然后 reconcile 核对,最后 close_goal;\n` +
-							`2. 放弃这个 goal:abandon_goal 并写明原因——放弃是允许的,悄悄不算完是不允许的;\n` +
-							`3. 告诉用户你卡在哪,让用户决定怎么办。`
-						: `[loop-coding] 最后一次提醒:goal「${goal.title}」还没验收完,卡点没变:\n` +
+							`\nYou have exactly three options:\n` +
+							`1. Finish what's missing: run verify, then reconcile, then close_goal;\n` +
+							`2. Abandon the goal: abandon_goal with a written reason — quitting is allowed, quietly dropping it is not;\n` +
+							`3. Tell the user what you're stuck on and let them decide.`
+						: `[loop-coding] Last reminder: goal "${goal.title}" still isn't accepted, same blockers:\n` +
 							blockersText +
-							`\n我催不动了——同样的原因催第三次就是噪音。从现在起这个 goal 就这么开着,` +
-							`由你决定什么时候解决;账本跨会话存活,什么时候回来都接得上。` +
-							`如果卡点变了我会重新提醒。`;
+							`\nI'm done pushing — a third identical nudge is just noise. The goal stays open from here,` +
+							` you decide when to resolve it; the ledger survives across sessions, so you can pick it up any time.` +
+							` If the blockers change I'll speak up again.`;
 				return {
 					entries: [
 						...event.entries,
@@ -677,27 +694,27 @@ export default function loopCoding(pi: ExtensionAPI) {
 		const todos = state.todos.filter((t) => t.goalId === goal.id);
 		const ledgerLines = todos.map((t) => {
 			const mark =
-				t.status === "completed" ? "完成" : t.status === "in_progress" ? "在做" : t.status === "voided" ? `作废(原因:${t.voidReason})` : "待办";
+				t.status === "completed" ? "done" : t.status === "in_progress" ? "doing" : t.status === "voided" ? `voided (reason: ${t.voidReason})` : "pending";
 			return `#${t.id} ${t.text} —— ${mark}`;
 		});
 		const verifyLines = state.evidence
 			.filter((e) => e.goalId === goal.id)
-			.map((e) => `第 ${e.id} 次验证:exit ${e.exitCode}${e.exitCode !== 0 ? `,失败输出尾部:${e.outputTail.slice(-300)}` : ""}`)
+			.map((e) => `verify #${e.id}: exit ${e.exitCode}${e.exitCode !== 0 ? `, failure output tail:${e.outputTail.slice(-300)}` : ""}`)
 			.join("\n");
 		const verbatimBlock = [
-			"--- loop-coding 账本(机器拼接,压缩后原样保留的事实,不许当普通摘要内容改写) ---",
-			`【目标】${goal.title}(状态:${goal.status})`,
-			`【需求重述】${goal.requirement}`,
-			"【验收标准(逐字)】",
+			"--- loop-coding ledger (machine-spliced facts preserved verbatim across compaction — not summary material, do not paraphrase) ---",
+			`[goal] ${goal.title} (status: ${goal.status})`,
+			`[restated requirement] ${goal.requirement}`,
+			"[acceptance criteria, verbatim]",
 			...goal.criteria.map((c) => `${c.n}. [${c.kind}] ${c.text}`),
 			...(goal.amendments.length
-				? [`【标准修改记录】${goal.amendments.map((a) => `${a.what}(原因:${a.why})`).join(";")}`]
+				? [`[criteria amendments] ${goal.amendments.map((a) => `${a.what} (reason: ${a.why})`).join(";")}`]
 				: []),
-			"【步骤账本】",
+			"[step ledger]",
 			...ledgerLines,
-			verifyLines ? `【验证记录】\n${verifyLines}` : "【验证记录】还没有跑过验证",
-			`【内部计数】文件修改次数=${state.mutationSeq}`,
-			"--- loop-coding 账本结束 ---",
+			verifyLines ? `[verify evidence]\n${verifyLines}` : "[verify evidence] none yet",
+			`[internal counters] mutations=${state.mutationSeq}`,
+			"--- loop-coding ledger ends ---",
 		].join("\n");
 
 		pendingVerbatimBlock = verbatimBlock;
@@ -716,7 +733,7 @@ export default function loopCoding(pi: ExtensionAPI) {
 		return {
 			message: {
 				customType: "loop-coding-post-compact",
-				content: `上下文刚被压缩过。以下是压缩前机器保存的账本事实,原样未经过摘要改写,以此为准继续工作:\n\n${block}`,
+				content: `The context was just compacted. Below are ledger facts machine-preserved before compaction, verbatim, not summary-rewritten — treat as authoritative and continue from them:\n\n${block}`,
 				display: false,
 			},
 		};
@@ -758,9 +775,9 @@ export default function loopCoding(pi: ExtensionAPI) {
 					type: "custom_message" as const,
 					customType: "loop-coding-return",
 					content:
-						`[loop-coding 提醒] 步骤 #${current.id}「${current.text}」还在进行中。` +
-						`如果用户的插话已经处理完,请回到这个步骤继续;` +
-						`如果用户明确要你改做别的,先处理 goal(完成、作废或修改),再开始新工作。`,
+						`[loop-coding reminder] step #${current.id} "${current.text}" is still in progress. ` +
+						`If the user's interruption is handled, return to this step; ` +
+						`if the user clearly redirected you, settle the goal first (complete, abandon, or amend), then start the new work.`,
 					display: false,
 				},
 			],

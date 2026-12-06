@@ -81,9 +81,9 @@ export function scanJargon(text: string): JargonHit[] {
 export function composeJargonNudge(hits: JargonHit[]): string {
 	const list = hits.map((h) => `「${h.word}」`).join("、");
 	return (
-		`你刚才的话里有黑话:${list}。` +
-		`这些词不说人话——用平常的字重说一遍刚才的意思。` +
-		`技术要求:重说后这些词一个都不许再出现,意思不许丢。`
+		`Your last reply used jargon: ${list}. ` +
+		`Those words don't say anything plain — say the same thing again in plain words. ` +
+		`Requirements: none of those words may appear in the rewrite, and the meaning stays intact.`
 	);
 }
 
@@ -126,13 +126,41 @@ export function collectAssistantSpeech(messages: Array<{ role?: string; content?
  * offenders, and names them precisely. Pure and exported for tests.
  */
 export function composeSpeechPrompt(memoWords: readonly string[]): string {
-	const memo = memoWords.length > 0 ? `你之前说过这些违禁词:${memoWords.map((w) => `「${w}」`).join("")},别再说。` : "";
+	const memo = memoWords.length > 0 ? `You've used these banned words before: ${memoWords.map((w) => `「${w}」`).join("")} — don't use them again. ` : "";
 	return (
 		"<speech>\n" +
-		"对用户说话要用平常中文,说人话——具体、直白、少用听着唬人的词。" +
+		"Talk to the user in plain, everyday Chinese — concrete and direct, no fancy-sounding filler words. " +
 		memo +
-		"说完前会有人检查,说了违禁词要重说。\n" +
+		"Your words get checked before you finish; banned words mean you say it again.\n" +
 		"</speech>"
+	);
+}
+
+/**
+ * Scan several labeled fields at once — the tool-entry lint. Goal titles,
+ * requirements, criteria, and todo texts are not dead strings: they get
+ * injected back into the model's prompt every turn, so jargon written there
+ * becomes a self-read incantation. This gate refuses them at the door,
+ * citation exemption included, and names the exact field so the rewrite
+ * knows where to aim. Pure and exported for tests.
+ */
+export function scanJargonFields(fields: Array<[label: string, text: string]>): Array<{ label: string; hits: JargonHit[] }> {
+	const out: Array<{ label: string; hits: JargonHit[] }> = [];
+	for (const [label, text] of fields) {
+		if (!text) continue;
+		const hits = scanJargon(text);
+		if (hits.length > 0) out.push({ label, hits });
+	}
+	return out;
+}
+
+/** Compose the refusal message for jargon-contaminated tool input. */
+export function composeInputRefusal(results: Array<{ label: string; hits: JargonHit[] }>): string {
+	const parts = results.map((r) => `${r.label}: ${r.hits.map((h) => `「${h.word}」`).join("")}`).join("; ");
+	return (
+		`jargon in what you tried to write down — ${parts}. ` +
+		`These words will be re-injected into my own prompt every turn, so they must be plain. ` +
+		`Rewrite without them and call again; if the user used the word, cite it in 「」 as a quote, don't adopt it.`
 	);
 }
 

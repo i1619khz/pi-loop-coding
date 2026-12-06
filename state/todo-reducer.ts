@@ -125,7 +125,7 @@ function validateDeps(
 		}
 		const depTask = todos.find((t) => t.id === dep);
 		if (!depTask) return `blockedBy: #${dep} 不存在`;
-		if (depTask.status === "voided") return `blockedBy: #${dep} 已作废,不能作前置`;
+		if (depTask.status === "voided") return `blockedBy: #${dep} is voided — can't be a prerequisite`;
 	}
 	return undefined;
 }
@@ -189,11 +189,11 @@ export function applyTodoMutation(todos: Todo[], action: TodoAction, params: Tod
 			if (blockers.length) {
 				return errorResult(
 					todos,
-					`todo #${t.id} 被前置步骤卡着:${blockers.map((b) => `#${b.id}(${b.status})`).join("、")} 还没完成。先做前置,或者 void_todo 作废本步骤(要写原因)。`,
+					`todo #${t.id} is blocked by prerequisite steps: ${blockers.map((b) => `#${b.id}(${b.status})`).join(", ")} not done yet. Do the prerequisites first, or void_todo this step (reason required).`,
 				);
 			}
 			if (todos.some((x) => x.goalId === t.goalId && x.status === "in_progress")) {
-				return errorResult(todos, "已经有一个步骤在进行中——一次只做一步,完成或作废它再开始下一步。");
+				return errorResult(todos, "a step is already in progress — one at a time; complete or void it before starting the next.");
 			}
 			return { todos: replaceTodo(todos, { ...t, status: "in_progress" }), op: { kind: "start", id: t.id } };
 		}

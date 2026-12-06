@@ -35,8 +35,8 @@ export function createGoal(
 	if (existing && (existing.status === "draft" || existing.status === "active")) {
 		return {
 			error:
-				`已经有一个进行中的 goal(#${existing.id} "${existing.title}",状态 ${existing.status})。` +
-				"一次只做一个目标:先把它做完或作废,才能立新的。",
+				`there is already an active goal (#${existing.id} "${existing.title}", status ${existing.status}). ` +
+				"one goal at a time: finish it or abandon it before starting a new one.",
 		};
 	}
 	const goal: Goal = {
@@ -70,12 +70,12 @@ export function activateGoal(
 	branchOpts?: { branchMode?: boolean; branchName?: string; baseBranch?: string },
 ): RuleResult {
 	const goal = state.goal;
-	if (!goal || goal.status !== "draft") return err("没有草案态的 goal 可激活。");
-	if (criteria.length < 3) return err(`验收标准只有 ${criteria.length} 条——少于 3 条,多半是需求还没想清楚,先回去和用户确认。`);
+	if (!goal || goal.status !== "draft") return err("no draft goal to activate.");
+	if (criteria.length < 3) return err(`only ${criteria.length} criteria — fewer than 3 usually means the requirement isn't clear yet; go back and confirm with the user.`);
 	if (criteria.length > 7)
-		return err(`验收标准有 ${criteria.length} 条,超过 7 条上限——这个 goal 太大了,拆成几个小 goal 一个接一个做。`);
+		return err(`${criteria.length} criteria exceeds the 7-criterion cap — this goal is too big; split it into smaller goals and do them one at a time.`);
 	if (criteria.some((c) => c.kind === "machine") && !verifyCommand?.length) {
-		return err("有 [machine] 类标准但没给验证命令——机器能验的标准必须配一条能跑的命令。");
+		return err("[machine] criteria exist but no verify command was given — machine-verifiable criteria need a runnable command.");
 	}
 	const now = new Date().toISOString();
 	state.goal = {
@@ -113,8 +113,8 @@ function detectDowngrade(before: Criterion[], after: Criterion[]): boolean {
 
 export function amendCriteria(state: LoopState, what: string, why: string, updated: Criterion[]): RuleResult {
 	const goal = state.goal;
-	if (!goal || goal.status !== "active") return err("只有 active 状态的 goal 可以修改验收标准。");
-	if (!why.trim()) return err("修改验收标准必须写原因(why)——防止做着做着悄悄降低标准。");
+	if (!goal || goal.status !== "active") return err("only an active goal can have its criteria amended.");
+	if (!why.trim()) return err("amending criteria requires a reason (why) — quietly lowering standards mid-work is the fraud this prevents.");
 	const downgrade = updated.length > 0 && detectDowngrade(goal.criteria, updated);
 	goal.amendments.push({ at: state.mutationSeq, ts: new Date().toISOString(), what, why, downgrade });
 	if (updated.length) goal.criteria = updated;
@@ -128,10 +128,10 @@ export function amendCriteria(state: LoopState, what: string, why: string, updat
  */
 export function updateVerifyCommand(state: LoopState, command: string[], why: string): RuleResult {
 	const goal = state.goal;
-	if (!goal || (goal.status !== "active" && goal.status !== "draft")) return err("没有进行中的 goal。");
-	if (!command.length) return err("验证命令不能为空。");
-	if (!why.trim()) return err("换验证命令也要写原因(why)——比如旧命令在此环境跑不起来。");
-	goal.amendments.push({ at: state.mutationSeq, ts: new Date().toISOString(), what: `验证命令改为 ${JSON.stringify(command)}`, why });
+	if (!goal || (goal.status !== "active" && goal.status !== "draft")) return err("no active goal.");
+	if (!command.length) return err("the verify command can't be empty.");
+	if (!why.trim()) return err("changing the verify command also needs a reason (why) — e.g. the old one doesn't run in this environment.");
+	goal.amendments.push({ at: state.mutationSeq, ts: new Date().toISOString(), what: `verify command changed to ${JSON.stringify(command)}`, why });
 	goal.verifyCommand = command;
 	return ok;
 }
@@ -139,8 +139,8 @@ export function updateVerifyCommand(state: LoopState, command: string[], why: st
 /** Abandon the goal — explicit, reason mandatory, record stays in the ledger. */
 export function abandonGoal(state: LoopState, reason: string): RuleResult {
 	const goal = state.goal;
-	if (!goal || (goal.status !== "active" && goal.status !== "draft")) return err("没有进行中的 goal 可作废。");
-	if (!reason.trim()) return err("作废 goal 必须写原因——放弃是允许的,不声不响地消失才是不允许的。");
+	if (!goal || (goal.status !== "active" && goal.status !== "draft")) return err("no active goal to abandon.");
+	if (!reason.trim()) return err("abandoning requires a reason — quitting is allowed, silently disappearing is not.");
 	goal.status = "abandoned";
 	goal.abandonReason = reason;
 	goal.closedAt = new Date().toISOString();
@@ -161,7 +161,7 @@ export function abandonGoal(state: LoopState, reason: string): RuleResult {
  */
 export function addTodos(state: LoopState, items: AddTodoItem[]): RuleResult {
 	const goal = state.goal;
-	if (!goal || goal.status !== "active") return err("没有 active goal——todo 必须挂在激活的 goal 下,不允许孤儿 todo。");
+	if (!goal || goal.status !== "active") return err("no active goal — todos must hang under an activated goal, orphan todos are not allowed.");
 	const result = applyTodoMutation(state.todos, "add", { items, goalId: goal.id, now: new Date().toISOString() });
 	if (result.op.kind === "error") return err(result.op.message);
 	state.todos = result.todos;
@@ -251,7 +251,7 @@ export function isReviewFresh(state: LoopState): boolean {
 
 export function reconcileGoal(state: LoopState, opts: { humanConfirmed: number[] }): ReconciliationReport {
 	const goal = state.goal;
-	if (!goal) return { criteriaResults: [], evidenceFresh: false, pendingTodos: 0, canClose: false, blockers: ["无 active goal"] };
+	if (!goal) return { criteriaResults: [], evidenceFresh: false, pendingTodos: 0, canClose: false, blockers: ["no active goal"] };
 
 	const latestGreen = [...state.evidence].reverse().find((e) => e.goalId === goal.id && e.exitCode === 0);
 	const fresh = latestGreen ? isEvidenceFresh(latestGreen, state) : false;
@@ -259,46 +259,46 @@ export function reconcileGoal(state: LoopState, opts: { humanConfirmed: number[]
 
 	const criteriaResults = goal.criteria.map((c) => {
 		if (c.kind === "machine") {
-			if (!latestGreen) return { n: c.n, kind: c.kind, text: c.text, verdict: "fail" as const, detail: "还没有任何通过的验证记录" };
+			if (!latestGreen) return { n: c.n, kind: c.kind, text: c.text, verdict: "fail" as const, detail: "no passing verify record yet" };
 			if (!fresh)
 				return {
 					n: c.n,
 					kind: c.kind,
 					text: c.text,
 					verdict: "fail" as const,
-					detail: `验证已过期:跑完验证后又改了 ${state.mutationSeq - latestGreen.mutationSeq} 次文件`,
+					detail: `verify expired: ${state.mutationSeq - latestGreen.mutationSeq} file edit(s) happened after the green run`,
 				};
 			if (c.proof && !latestGreen.outputTail.includes(c.proof))
-				return { n: c.n, kind: c.kind, text: c.text, verdict: "fail" as const, detail: `验证输出中未见具名用例 "${c.proof}"` };
-			return { n: c.n, kind: c.kind, text: c.text, verdict: "pass" as const, detail: `exit 0,且验证之后没再改过文件` };
+				return { n: c.n, kind: c.kind, text: c.text, verdict: "fail" as const, detail: `verify output lacks the named proof "${c.proof}"` };
+			return { n: c.n, kind: c.kind, text: c.text, verdict: "pass" as const, detail: `exit 0, and no file edits since` };
 		}
 		if (c.kind === "review") {
 			const rv = state.review;
-			if (!rv) return { n: c.n, kind: c.kind, text: c.text, verdict: "unconfirmed" as const, detail: "还没有做过 review" };
+			if (!rv) return { n: c.n, kind: c.kind, text: c.text, verdict: "unconfirmed" as const, detail: "no review yet" };
 			if (rv.mutationSeq !== state.mutationSeq)
-				return { n: c.n, kind: c.kind, text: c.text, verdict: "unconfirmed" as const, detail: "review 已过期:审查之后又改过文件,需要重新 review" };
-			if (rv.unreliable) return { n: c.n, kind: c.kind, text: c.text, verdict: "unconfirmed" as const, detail: "review 输出无法解析,不能作数" };
+				return { n: c.n, kind: c.kind, text: c.text, verdict: "unconfirmed" as const, detail: "review expired: files changed after the review — review again" };
+			if (rv.unreliable) return { n: c.n, kind: c.kind, text: c.text, verdict: "unconfirmed" as const, detail: "review output unparseable — doesn't count" };
 			if (!rv.passed) {
 				const note = rv.perCriterion.find((p) => p.n === c.n)?.note;
-				return { n: c.n, kind: c.kind, text: c.text, verdict: "fail" as const, detail: `review 判定不通过${note ? `:${note}` : ""}` };
+				return { n: c.n, kind: c.kind, text: c.text, verdict: "fail" as const, detail: `review verdict: fail${note ? `: ${note}` : ""}` };
 			}
-			return { n: c.n, kind: c.kind, text: c.text, verdict: "pass" as const, detail: "review 判定通过" };
+			return { n: c.n, kind: c.kind, text: c.text, verdict: "pass" as const, detail: "review verdict: pass" };
 		}
 		// human
 		return opts.humanConfirmed.includes(c.n)
-			? { n: c.n, kind: c.kind, text: c.text, verdict: "pass" as const, detail: "用户已确认" }
-			: { n: c.n, kind: c.kind, text: c.text, verdict: "unconfirmed" as const, detail: "未经用户确认" };
+			? { n: c.n, kind: c.kind, text: c.text, verdict: "pass" as const, detail: "user confirmed" }
+			: { n: c.n, kind: c.kind, text: c.text, verdict: "unconfirmed" as const, detail: "not yet user-confirmed" };
 	});
 
-	if (!fresh) blockers.push("无新鲜的全绿验证记录(verify 后不能再有任何编辑)");
-	if (goal.criteria.some((c) => c.kind === "review") && !isReviewFresh(state)) blockers.push("review 未通过或已过期");
+	if (!fresh) blockers.push("no fresh all-green verify record (no edits allowed after verify)");
+	if (goal.criteria.some((c) => c.kind === "review") && !isReviewFresh(state)) blockers.push("review not passed or expired");
 	const openTodos = state.todos.filter((t) => t.goalId === goal.id && (t.status === "pending" || t.status === "in_progress"));
-	if (openTodos.length > 0) blockers.push(`还有 ${openTodos.length} 个 todo 未完成/未作废`);
+	if (openTodos.length > 0) blockers.push(`${openTodos.length} todo(s) still open (not completed or voided)`);
 	const failed = criteriaResults.filter((r) => r.verdict === "fail");
-	if (failed.length > 0) blockers.push(`${failed.length} 条验收标准判定失败`);
+	if (failed.length > 0) blockers.push(`${failed.length} acceptance criterion(s) failing`);
 	const unconfirmed = criteriaResults.filter((r) => r.verdict === "unconfirmed");
 	for (const u of unconfirmed) {
-		if (u.kind === "human") blockers.push(`验收标准 ${u.n} 等人审确认——这条只有用户能判`);
+		if (u.kind === "human") blockers.push(`criterion ${u.n} awaits human confirmation — only the user can judge this one`);
 	}
 
 	return {
@@ -319,12 +319,12 @@ export function branchModeCommitHint(state: LoopState, worktreeDirty: boolean): 
 	if (!state.goal?.branchMode) return null;
 	if (state.goal.status !== "active") return null;
 	if (!worktreeDirty) return null;
-	return "分支模式:这一步的改动还没提交——用 commit 工具提交(message 你自己写),下一步的验证才认它。";
+	return "branch mode: this step's changes aren't committed yet — use the commit tool (you write the message) so the next verify counts them.";
 }
 
 export function closeGoal(state: LoopState): RuleResult {
 	const goal = state.goal;
-	if (!goal || goal.status !== "active") return err("没有 active goal 可关闭。");
+	if (!goal || goal.status !== "active") return err("no active goal to close.");
 	goal.status = "completed";
 	goal.closedAt = new Date().toISOString();
 	state.phase = "done";
@@ -358,11 +358,11 @@ export function decideNoGoalNudge(input: {
 	const count = nudgeCount + 1;
 	const text =
 		count === 1
-			? `[loop-coding 提示] 这次会话改了 ${mutationSeq} 次文件,但没有立过 goal。` +
-				`如果是正经开发任务,应该先用 loop create_goal;如果只是随手快改,忽略这条。`
-			: `[loop-coding 提示·第 ${count} 次] 已经提醒过 ${count - 1} 次了:文件修改累计 ${mutationSeq} 次,依然没有 goal。` +
-				`我不会再用同样的话烦你——但请你做个明确的选择:` +
-				`要么 loop create_goal 把这事管起来,要么直接告诉我"这就是随手快改",我记下了就不催了。`;
+			? `[loop-coding note] this session edited files ${mutationSeq} time(s) without any goal. ` +
+				`If this is real development work, start with loop create_goal; if it's just a quick scratch edit, ignore this.`
+				: `[loop-coding note · #${count}] reminded ${count - 1} time(s) already: ${mutationSeq} edits, still no goal. ` +
+					`I won't repeat the same words — but make an explicit choice: ` +
+					`either loop create_goal to put this under management, or tell the user directly "this is just a quick edit" and I'll stop nagging.`;
 	return { fire: true, text, count };
 }
 
@@ -402,8 +402,8 @@ export function logHollowConfirm(state: LoopState, criterionN: number, elapsedMs
 	goal.amendments.push({
 		at: state.mutationSeq,
 		ts: new Date().toISOString(),
-		what: `验收标准 ${criterionN} 的人审确认在 ${elapsedMs}ms 内被解决,快得不可能是人——视为无效确认`,
-		why: "宿主环境可能自动解决对话框;用时间验证人性,空心确认不计入且公开存档",
+		what: `criterion ${criterionN}'s human confirmation resolved in ${elapsedMs}ms — too fast to be a person, treated as invalid`,
+		why: "the host may auto-resolve dialogs; timing probes for humanity — hollow confirmations don't count and are publicly logged",
 	});
 }
 
@@ -444,7 +444,7 @@ export function logNonceFailure(state: LoopState, criterionN: number, typed: str
 	goal.amendments.push({
 		at: state.mutationSeq,
 		ts: new Date().toISOString(),
-		what: `验收标准 ${criterionN} 的 nonce 挑战收到错误答案("${typed.slice(0, 20)}")——像是自动应答,不算人审确认`,
+		what: `criterion ${criterionN}'s nonce challenge got a wrong answer ("${typed.slice(0, 20)}") — looks like automation, not counted as human confirmation`,
 		why: "nonce 复述挑战用于区分真人与自动化:知道挑战内容才能答对;答错说明应答方没有看到对话框内容",
 	});
 }

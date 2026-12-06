@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { collectAssistantSpeech, composeJargonNudge, composeSpeechPrompt, jargonLedgerDetails, scanJargon } from "./lint.ts";
+import { collectAssistantSpeech, composeInputRefusal, composeJargonNudge, composeSpeechPrompt, jargonLedgerDetails, scanJargon, scanJargonFields } from "./lint.ts";
 import { readFileSync } from "node:fs";
 
 test("jargon detector hits curated words with context", () => {
@@ -24,8 +24,8 @@ test("jargon detector catches the pure offenders", () => {
 
 test("speech gate nudge text names the words and is itself plain", () => {
 	const nudge = composeJargonNudge(scanJargon("这事要拉通一下"));
-	assert.ok(nudge.includes("拉通"), "names the offending word");
-	assert.ok(nudge.includes("重说"), "demands restatement");
+	assert.ok(nudge.includes("拉通"), "names the offending word (the word itself stays Chinese — it's data)");
+	assert.ok(nudge.includes("say the same thing again"), "demands restatement in English");
 	// the nudge itself must scan clean — citations are now exempt inside
 	// scanJargon itself, so the raw text should pass as-is
 	assert.equal(scanJargon(nudge).length, 0, "nudge text is citation-only, scans clean");
@@ -78,7 +78,7 @@ test("speech prompt — word list absent until offense, named precisely after", 
 	const clean = composeSpeechPrompt([]);
 	assert.equal(scanJargon(clean).length, 0, "clean prompt is jargon-free even bare-scanned");
 	assert.ok(!clean.includes("抓手"), "no offense no list — zero cost for maybe-never events");
-	assert.ok(clean.includes("说人话"), "the plain-speech principle is always there");
+	assert.ok(clean.includes("plain, everyday Chinese"), "the plain-speech principle is always there");
 	// after offense: the exact words get named, citations-quoted so the
 	// prompt itself would survive the scanner
 	const warned = composeSpeechPrompt(["赋能", "拉通"]);
@@ -90,7 +90,7 @@ test("editing discipline prompt — present, names the rule, stays short", () =>
 	const src = readFileSync("index.ts", "utf-8");
 	const marker = 'sections["loop-coding-editing"]';
 	assert.ok(src.includes(marker), "editing section is wired into index.ts");
-	assert.ok(src.includes("不许写文件"), "the actual prohibition is in the text");
+	assert.ok(src.includes("never write files"), "the actual prohibition is in the text");
 	// the whole injected block must stay small — a sermon about restraint
 	// that wastes prompt budget is self-refuting
 	const start = src.indexOf(marker);
@@ -105,6 +105,37 @@ test("speech prompt section — short enough to ride the cache diff", () => {
 	const marker = 'sections["loop-coding-speech"]';
 	assert.ok(src.includes(marker), "speech section is wired into index.ts");
 	assert.ok(src.includes("composeSpeechPrompt"), "prompt assembly is the shared pure function");
+});
+
+test("input lint — jargon in written-down text is caught per field", () => {
+	const results = scanJargonFields([
+		["title", "用平常话写标题"],
+		["requirement", "做一个赋能前台的后台"],
+		["todo 2", "先拉通一下各方"],
+		["criterion 1", "对齐内存边界不出错"],
+	]);
+	assert.equal(results.length, 2, "only the contaminated fields get flagged");
+	assert.deepEqual(results[0].label, "requirement");
+	assert.deepEqual(results[0].hits.map((h) => h.word), ["赋能"]);
+	assert.equal(results[1].label, "todo 2");
+	// 「对齐」is deliberately unlisted — memory/byte alignment is legitimate
+	// technical usage; the test above proves the exclusion holds in the lint
+	// the refusal names the field and the word, and teaches the citation out
+	const refusal = composeInputRefusal(results);
+	assert.ok(refusal.includes("requirement") && refusal.includes("「赋能」"), "refusal names field and word");
+	assert.ok(refusal.includes("cite it in"), "refusal teaches the citation escape");
+	// citations in user-restated requirements are legal — the user said it,
+	// we quote it, we don't adopt it
+	const cited = scanJargonFields([["requirement", "用户说要「赋能」团队,这里重述为:让团队能自己干活"]]);
+	assert.equal(cited.length, 0, "quoted user words are citations, not adoption");
+});
+
+test("input lint — technical names in written text pass clean", () => {
+	const results = scanJargonFields([
+		["title", "修复沙箱里渲染失败的问题"],
+		["todo 1", "跑一遍验证再看渲染结果"],
+	]);
+	assert.equal(results.length, 0, "sandbox/render are real technical names — no false positives in the ledger either");
 });
 
 test("speech ledger — interception details carry words and running total", () => {

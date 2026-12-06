@@ -16,14 +16,14 @@ test("review prompt includes diff range in branch mode — review judges the PR"
 	const prompt = buildReviewPrompt(fakeGoal({ branchMode: true, branchName: "loop/4-x", baseBranch: "main" }), "/p", {
 		baseBranch: "main", branchName: "loop/4-x", diffText: "diff --git a/f b/f\n+added",
 	});
-	assert.match(prompt, /按 PR 审/);
+	assert.match(prompt, /PR-scoped/);
 	assert.match(prompt, /loop\/4-x/);
 	assert.match(prompt, /diff --git a\/f b\/f/);
 });
 
 test("non-branch mode unchanged — no diff block in prompt", () => {
 	const prompt = buildReviewPrompt(fakeGoal(), "/p");
-	assert.ok(!prompt.includes("按 PR 审"));
+	assert.ok(!prompt.includes("PR-scoped"));
 	assert.ok(!prompt.includes("```diff"));
-	assert.match(prompt, /待判定的标准/);
+	assert.match(prompt, /Criteria to judge/);
 });

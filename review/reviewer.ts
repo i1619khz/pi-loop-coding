@@ -25,7 +25,7 @@ export function buildReviewPrompt(goal: Goal, cwd: string, diffContext?: { baseB
 	const diffBlock = diffContext
 		? [
 				``,
-				`这次审查按 PR 审:工作在分支 ${diffContext.branchName} 上,基分支是 ${diffContext.baseBranch}。下面是这次工作相对于基分支的全部改动——审查以这个 diff 为准,验收标准没覆盖到的东西不用管:`,
+				`This review is PR-scoped: work happened on branch ${diffContext.branchName}, base branch is ${diffContext.baseBranch}. Below is the complete diff against base — judge by this diff alone; anything the criteria don't cover is out of scope:`,
 				``,
 				"```diff",
 				diffContext.diffText,
@@ -33,24 +33,24 @@ export function buildReviewPrompt(goal: Goal, cwd: string, diffContext?: { baseB
 			]
 		: [];
 	return [
-		`你是一个隔离的代码审查员。你没有参与任何实现工作,也不认识写代码的人。你的唯一任务:审查项目 ${cwd} 当前的代码,逐条判定以下验收标准是否成立。`,
+		`You are an isolated code reviewer. You took no part in any implementation work and you don't know whoever wrote the code. Your only job: review the current code of project ${cwd} and judge each acceptance criterion below, one by one.`,
 		``,
-		`项目目标:${goal.title}`,
-		`需求:${goal.requirement}`,
+		`Project goal: ${goal.title}`,
+		`Requirement: ${goal.requirement}`,
 		...diffBlock,
 		``,
-		`待判定的标准:`,
+		`Criteria to judge:`,
 		...reviewCriteria.map((c) => `${c.n}. ${c.text}`),
 		``,
-		`另外必须检查:测试是否真的覆盖了验收标准(防止"测试通过但什么都没测"的空转)。`,
+		`Also required: check that tests genuinely cover the criteria — an empty test suite that "passes" without testing anything is a fail.`,
 		``,
-		`输出格式严格要求——先读代码,最后输出以下标记块,除此以外别的都不许输出:`,
+		`Output format is strict — read the code first, then output exactly this marked block and nothing else:`,
 		``,
 		`VERDICT-START`,
-		...reviewCriteria.map((c) => `${c.n}: pass或fail | 一句话理由`),
+		...reviewCriteria.map((c) => `${c.n}: pass or fail | one-sentence reason`),
 		`VERDICT-END`,
 		``,
-		`只有标准确实成立才能写 pass。拿不准、没证据、似是而非的一律 fail,并说明缺什么证据。`,
+		`Write pass only when a criterion genuinely holds. Anything uncertain, unevidenced, or merely plausible is a fail — say what evidence is missing.`,
 	].join("\n");
 }
 
@@ -91,7 +91,7 @@ export function parseVerdict(output: string, goal: Goal): ReviewerOutput {
 			.map((l) => l.trim())
 			.find((l) => l.startsWith(`${c.n}:`));
 		if (!line) {
-			perCriterion.push({ n: c.n, verdict: "fail", note: "审查员未对该条判定" });
+			perCriterion.push({ n: c.n, verdict: "fail", note: "reviewer gave no verdict on this criterion" });
 			continue;
 		}
 		const pass = /^\d+:\s*pass\b/i.test(line);
