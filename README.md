@@ -7,9 +7,9 @@
 
 ## 状态
 
-🚧 实现阶段(MVP 骨架已跑通)。设计共识见 `docs/design/`,按编号阅读。
+✅ 可用阶段:goal/todo 全流程、分支模式、工作日志账本、commit 工具、界面渲染、说话闸均已落地。设计共识见 `docs/design/`,按编号阅读。
 
-**已验证的机制**(2026-12-03 smoke test):
+**机制清单**:
 - loop 工具注册(12 action)、goal/todo 数据模型、分支感知状态重建;
 - 意图声明:`i` 参数 schema 强制必填,模型自动以中文「动作:细节」格式填写;
 - mutationSeq 证据失效:edit/write 的 tool_result(非 tool_call)递增;
