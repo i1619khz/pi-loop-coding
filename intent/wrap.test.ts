@@ -37,12 +37,12 @@ test("renderer resolver passes non-intent tools through untouched", async () => 
 	assert.equal(out, base, "non-intent tools get exactly what the chain gave");
 });
 
-test("renderer resolver keeps built-in renderResult and wraps renderCall for intent tools", async () => {
+test("renderer resolver wraps both renderers — renderCall stacks intent, renderResult passes behavior", async () => {
 	const { intentRendererResolver } = await import("./wrap.ts");
 	const baseCall = () => null;
 	const baseResult = () => null;
 	const out = intentRendererResolver("read", () => ({ renderCall: baseCall, renderResult: baseResult }) as never)!;
-	assert.equal(out!.renderResult, baseResult, "renderResult passes through by identity");
+	assert.notEqual(out!.renderResult, baseResult, "renderResult is wrapped — lastComponent firewall");
 	assert.notEqual(out!.renderCall, baseCall, "renderCall is the intent-stacking wrapper");
 });
 
@@ -52,4 +52,45 @@ test("renderer resolver survives empty chain — intent still renders", async ()
 	assert.ok(out?.renderCall, "no downstream still yields a renderer");
 	const rendered = (out!.renderCall as Function)({ i: "跑测试", command: "npm test" }, fakeTheme(), {});
 	assert.ok(renderToLines(rendered).includes("跑测试"));
+});
+
+test("repaint cycle survives — downstream never sees our VStack as lastComponent", async () => {
+	const { intentRendererResolver } = await import("./wrap.ts");
+	// Faithful imitation of the built-in bash renderer: reuses lastComponent via setText.
+	const builtInLike = {
+		renderCall: (args: Record<string, unknown>, theme: ReturnType<typeof fakeTheme>, context: { lastComponent?: any }) => {
+			const text = context.lastComponent ?? new Text("", 0, 0);
+			text.setText(`$ ${args.command ?? ""}`);
+			return text;
+		},
+		renderResult: (_r: unknown, _o: unknown, _t: ReturnType<typeof fakeTheme>, context: { lastComponent?: any }) => {
+			const c = context.lastComponent ?? new Text("", 0, 0);
+			return c;
+		},
+	};
+	const out = intentRendererResolver("bash", () => builtInLike as never)!;
+	const renderCall = out!.renderCall as (a: Record<string, unknown>, t: ReturnType<typeof fakeTheme>, c: { lastComponent?: unknown }) => { render(w: number): string[] };
+
+	// pi's repaint loop: second pass hands back OUR previous component.
+	const first = renderCall({ i: "跑验证", command: "npm test" }, fakeTheme(), {});
+	const second = renderCall({ i: "跑验证", command: "npm test --verbose" }, fakeTheme(), { lastComponent: first });
+	const third = renderCall({ i: "跑验证", command: "npm test --verbose 2>&1" }, fakeTheme(), { lastComponent: second });
+
+	const rendered = renderToLines(third);
+	assert.ok(rendered.includes("跑验证"), "intent line survives repeated repaints");
+	assert.ok(rendered.includes("npm test --verbose"), "latest command text present");
+});
+
+test("renderResult behavior preserved — content passes through, lastComponent firewalled", async () => {
+	const { intentRendererResolver } = await import("./wrap.ts");
+	let sawLastComponent: unknown = "sentinel";
+	const baseResult = (_r: unknown, _o: unknown, _t: unknown, context: { lastComponent?: unknown }) => {
+		sawLastComponent = context.lastComponent;
+		return "rendered-result";
+	};
+	const out = intentRendererResolver("read", () => ({ renderResult: baseResult }) as never)!;
+	const wrapped = out!.renderResult as Function;
+	const ret = wrapped({ content: [] }, {}, fakeTheme(), { lastComponent: { fake: true } });
+	assert.equal(ret, "rendered-result", "downstream result returned unchanged");
+	assert.equal(sawLastComponent, undefined, "downstream never sees foreign lastComponent");
 });

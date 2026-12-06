@@ -57,18 +57,37 @@ export function composeIntentPrefix(toolName: string, intent: string): string {
  * Falls back to intent-only when the original tool has no renderer of its own
  * (custom pi builds can ship definitions without renderers).
  */
+/**
+ * pi repaints a tool call repeatedly while arguments stream in and results
+ * arrive, handing the renderer its own previous component back as
+ * `context.lastComponent`. Built-in renderers exploit that: the bash one
+ * mutates the Text it built last time via setText(). If we hand them our
+ * VStack wrapper, they crash (no setText on a stack) and pi degrades to the
+ * raw key=value dump. So the wrapper must firewall lastComponent: downstream
+ * always starts fresh, and we rebuild the intent line above whatever fresh
+ * component it produces. Cost: losing in-place text updates — correctness
+ * first, the repaint region is one line plus the command line.
+ */
 export function wrapRenderCall(toolName: string, downstream: ((args: any, theme: any, context: any) => any) | undefined) {
 	return function renderCall(args: Record<string, unknown>, theme: any, context: any) {
 		const intent = typeof args?.[INTENT_FIELD] === "string" ? (args[INTENT_FIELD] as string) : "";
 		const intentText = new Text(theme.fg("dim", composeIntentPrefix(toolName, intent)), 0, 0);
 		if (downstream) {
-			// Built-in rendering continues below, untouched — it sees the args
-			// as they are (`i` included is harmless: built-ins read what they need).
-			const below = downstream(args, theme, context);
+			const freshContext = { ...(context ?? {}), lastComponent: undefined };
+			const below = downstream(args, theme, freshContext);
 			return new VStack([intentText, below]);
 		}
 		const path = args.path ?? args.command ?? "";
 		return new VStack([intentText, new Text(theme.fg("toolTitle", `${toolName} ${String(path)}`), 0, 0)]);
+	};
+}
+
+/** Same firewall for result rendering: bash rebuilds a cached Container child-by-child. */
+export function wrapRenderResult(downstream: ((result: any, options: any, theme: any, context: any) => any) | undefined) {
+	if (!downstream) return undefined;
+	return function renderResult(result: unknown, options: unknown, theme: any, context: any) {
+		const freshContext = { ...(context ?? {}), lastComponent: undefined };
+		return downstream(result, options, theme, freshContext);
 	};
 }
 
@@ -85,7 +104,7 @@ export function intentRendererResolver(toolName: string, next: () => { renderCal
 	const base = next();
 	return {
 		renderCall: wrapRenderCall(toolName, base?.renderCall),
-		renderResult: base?.renderResult,
+		renderResult: wrapRenderResult(base?.renderResult),
 	};
 }
 
