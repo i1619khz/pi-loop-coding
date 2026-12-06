@@ -3,8 +3,9 @@
  * commit-msg hook — enforces conventional commits on EVERY commit, no matter
  * who or what runs git: the plugin's commit tool, a hand-typed `git commit`,
  * or another tool entirely. Same rules as state/git.ts validateCommitMessage
- * (type from the fixed list, subject ≤ 50 chars, no capital opening the
- * subject; proper nouns mid-subject are fine). Keep the two in sync.
+ * (type from the fixed list, scope MANDATORY — stricter than vue; subject
+ * ≤ 50 chars, no capital opening the subject; proper nouns mid-subject are
+ * fine). Keep the two in sync.
  *
  * Installed via `git config core.hooksPath .githooks` — versioned with the
  * repo, active the moment the config is set, no copying into .git/hooks.
@@ -20,14 +21,15 @@ const firstLine = readFileSync(msgFile, "utf-8").trim().split("\n")[0];
 
 function fail(reason) {
 	console.error(`✘ commit rejected — ${reason}`);
-	console.error(`  needed: type(optional-scope): subject, type one of ${TYPE_LIST}`);
+	console.error(`  needed: type(scope): subject — scope is mandatory, type one of ${TYPE_LIST}`);
 	console.error(`  got:    ${firstLine}`);
 	process.exit(1);
 }
 
 const m = firstLine.match(/^(?:revert: )?([a-z]+)(\(.+\))?: (.*)$/);
-if (!m) fail('bad format — no "type: " prefix');
-const [, type, , subject] = m;
+if (!m) fail('bad format — no "type(scope): " prefix');
+const [, type, scope, subject] = m;
+if (!scope) fail('missing scope — write "type(scope): subject", e.g. "feat(loop): ..."');
 if (!TYPES.test(type)) fail(`unknown type "${type}"`);
 if (!subject) fail("empty subject");
 if (subject.length > 50) fail(`subject is ${subject.length} chars, cap is 50`);

@@ -104,11 +104,15 @@ export function validateCommitMessage(message: string): { ok: true } | { ok: fal
 		return {
 			ok: false,
 			error:
-				`bad commit format — need "type(optional-scope): subject", e.g. "fix: gate window misses custom role". ` +
+				`bad commit format — need "type(scope): subject", e.g. "fix(gates): gate window misses custom role". ` +
 				`types: ${COMMIT_TYPES.join(", ")}`,
 		};
 	}
-	const [, type, , subject] = m;
+	const [, type, scope, subject] = m;
+	// Scope is MANDATORY here, stricter than vue's optional scope — user
+	// ruling, no exceptions: a header that can't say where it struck is a
+	// header that makes you open the diff to find out.
+	if (!scope) return { ok: false, error: `missing scope — write "type(scope): subject", e.g. "feat(loop): ..." — scope names where the change struck` };
 	if (!(COMMIT_TYPES as readonly string[]).includes(type)) {
 		return {
 			ok: false,

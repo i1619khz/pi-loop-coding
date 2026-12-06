@@ -29,10 +29,11 @@ function makeRepo(): string {
 }
 
 test("commit format — vue rules accept a proper message, chinese subject included", () => {
-	assert.deepEqual(validateCommitMessage("fix: 打回提示角色是 custom,扫描窗口不认它"), { ok: true });
+	assert.deepEqual(validateCommitMessage("fix(gates): 打回提示角色是 custom,扫描窗口不认它"), { ok: true });
 	assert.deepEqual(validateCommitMessage("feat(gate): add input lint"), { ok: true });
-	assert.deepEqual(validateCommitMessage("revert: feat: bad idea"), { ok: true }, "revert prefix is legal");
-	assert.deepEqual(validateCommitMessage("fix: short subject\n\nbody can have UPPERCASE and proper nouns like TypeScript"), { ok: true }, "only the header is strict — the body is free");
+	assert.deepEqual(validateCommitMessage("revert: feat(loop): bad idea"), { ok: true }, "revert prefix is legal");
+	assert.deepEqual(validateCommitMessage("fix(gates): short subject\n\nbody can have UPPERCASE and proper nouns like TypeScript"), { ok: true }, "only the header is strict — the body is free");
+	assert.deepEqual(validateCommitMessage("fix: no scope here").ok, false, "scope is mandatory — user ruling, no exceptions");
 });
 
 test("commit format — missing type prefix is refused with the fix taught", () => {
@@ -51,14 +52,14 @@ test("commit format — unknown type is refused with the word list", () => {
 
 test("commit format — vue strictness adapted: opening letter policed, proper nouns mid-subject fine", () => {
 	assert.equal(validateCommitMessage("Fix: capital type").ok, false, "capitalized type fails");
-	assert.equal(validateCommitMessage("fix: Capitalized subject").ok, false, "capital opening the subject fails");
-	assert.equal(validateCommitMessage("fix: TypeScript 开头大写也不行").ok, false, "even a proper noun can't open the subject capitalized — reword it mid-subject");
-	assert.equal(validateCommitMessage("fix: 修 TypeScript 报错").ok, true, "proper noun mid-subject is legitimate");
-	assert.equal(validateCommitMessage("docs: 更新 README 说明").ok, true, "README mid-subject is fine — the rule protects exactly this case");
+	assert.equal(validateCommitMessage("fix(gates): Capitalized subject").ok, false, "capital opening the subject fails");
+	assert.equal(validateCommitMessage("fix(gates): TypeScript 开头大写也不行").ok, false, "even a proper noun can't open the subject capitalized — reword it mid-subject");
+	assert.equal(validateCommitMessage("fix(gates): 修 TypeScript 报错").ok, true, "proper noun mid-subject is legitimate");
+	assert.equal(validateCommitMessage("docs(readme): 更新 README 说明").ok, true, "README mid-subject is fine — the rule protects exactly this case");
 	const longSubject = "x".repeat(51);
-	assert.equal(validateCommitMessage(`fix: ${longSubject}`).ok, false, "51 chars is over the cap");
-	assert.equal(validateCommitMessage(`fix: ${"x".repeat(50)}`).ok, true, "50 chars exactly is fine");
-	assert.equal(validateCommitMessage("fix: ").ok, false, "empty subject is not a message");
+	assert.equal(validateCommitMessage(`fix(gates): ${longSubject}`).ok, false, "51 chars is over the cap");
+	assert.equal(validateCommitMessage(`fix(gates): ${"x".repeat(50)}`).ok, true, "50 chars exactly is fine");
+	assert.equal(validateCommitMessage("fix(gates): ").ok, false, "empty subject is not a message");
 });
 
 test("commit format enforcement — createCommit refuses bad messages before touching git", async () => {
@@ -148,7 +149,7 @@ test("multiline message survives byte-for-byte — no shell, no re-parsing", asy
 	const dir = makeRepo();
 	try {
 		writeFileSync(join(dir, "b.txt"), "work");
-		const nasty = 'fix: 修复 "引号" 和 #井号\n\n第二段——中文、换行、`反引号`、$美元符号 全都要原样\n\n- 列表项';
+		const nasty = 'fix(git): 修复 "引号" 和 #井号\n\n第二段——中文、换行、`反引号`、$美元符号 全都要原样\n\n- 列表项';
 		const r = await createCommit(realExec, dir, nasty);
 		assert.equal(r.ok, true, r.error);
 		assert.ok(r.hash);
@@ -163,7 +164,7 @@ test("commit returns hash and stat — the receipt exists", async () => {
 	const dir = makeRepo();
 	try {
 		writeFileSync(join(dir, "c.txt"), "x");
-		const r = await createCommit(realExec, dir, "test: add c");
+		const r = await createCommit(realExec, dir, "test(git): add c");
 		assert.equal(r.ok, true);
 		assert.match(r.hash ?? "", /^[0-9a-f]{7,}$/);
 		assert.match(r.statLine ?? "", /file.*changed|files? changed/);
@@ -177,7 +178,7 @@ test("empty message and clean tree are refused — no shell no tempfile silent c
 	try {
 		const empty = await createCommit(realExec, dir, "   ");
 		assert.equal(empty.ok, false);
-		const nothing = await createCommit(realExec, dir, "test: nothing to say");
+		const nothing = await createCommit(realExec, dir, "test(git): nothing to say");
 		assert.equal(nothing.ok, false);
 		assert.match(nothing.error ?? "", /nothing to commit/);
 	} finally {
@@ -188,7 +189,7 @@ test("empty message and clean tree are refused — no shell no tempfile silent c
 test("non-repo is refused before touching anything", async () => {
 	const dir = mkdtempSync(join(tmpdir(), "loop-git-norepo-"));
 	try {
-		const r = await createCommit(realExec, dir, "test: msg");
+		const r = await createCommit(realExec, dir, "test(git): msg");
 		assert.equal(r.ok, false);
 		assert.match(r.error ?? "", /not inside a git repository/);
 	} finally {

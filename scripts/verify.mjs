@@ -49,6 +49,8 @@ if (log.code !== 0) {
 	const bad = subjects.filter((s) => {
 		const m = s.match(new RegExp(`^${types}(\\(.+\\))?: (.*)$`));
 		if (!m) return true;
+		// scope is mandatory — user ruling, stricter than vue
+		if (!m[1]) return true;
 		if (!m[2] || m[2].length > 50) return true;
 		// same rule as the hook and the plugin: only the subject's opening
 		// letter is policed — proper nouns mid-subject are legitimate
