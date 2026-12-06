@@ -39,6 +39,7 @@ import { type Criterion, EMPTY_STATE, type LoopState } from "./state/types.ts";
 import { projectToFile } from "./persist/projection.ts";
 import { createBranch, createCommit, gitStatus, goalBranchName, mergeBase, type GitExec } from "./state/git.ts";
 import { intentPromptGuideline, intentRendererResolver, registerIntentWrappedTools } from "./intent/wrap.ts";
+import { loopToolRendererResolver } from "./render/loop-render.ts";
 
 export default function loopCoding(pi: ExtensionAPI) {
 	/** Minimal git runner over pi.exec — never shell, never mutating beyond checkout -b. */
@@ -440,6 +441,7 @@ export default function loopCoding(pi: ExtensionAPI) {
 	// pi's designated seam for exactly this — renderers live in the chain,
 	// not in tool definitions.
 	pi.registerToolRenderer(intentRendererResolver);
+	pi.registerToolRenderer(loopToolRendererResolver);
 	registerIntentWrappedTools(pi, process.cwd(), INTENT_LANG, (tool, intent) => {
 		recentIntents.push({ tool, intent, at: Date.now() });
 		if (recentIntents.length > 20) recentIntents.shift();
