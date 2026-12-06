@@ -486,6 +486,15 @@ Discipline: this tool only acts when explicitly called, never auto-commits; the 
 			"Edit files only with the edit and write tools. One edit call can change several separate spots — no scripts for batch edits. " +
 			"Scripts in bash (python, node, powershell) may only read and compute, never write files — all writing goes through edit/write so the user sees every change.\n" +
 			"</editing>";
+		// Commit-message style — the user ranked this a top rule: without it
+		// the model drifts back to the oily half-spoken half-translated voice.
+		// The hook and the tool validation enforce format; this enforces VOICE.
+		sections["loop-coding-commit-style"] =
+			"<commit-style>\n" +
+			"Commit messages: type(scope)?: subject, and the subject is ONE continuous sentence — verb first, object after, like a normal person describing what they did (添加xx设置 / 修复xx崩溃 / 改用xx实现). " +
+			"Never chain clauses with dashes, commas-plus-conjunctions, or english-style structure; never mix spoken and bookish registers; detail goes in the body, not the subject. " +
+			"If the subject needs punctuation gymnastics to hold together, it is two thoughts — split them or cut one.\n" +
+			"</commit-style>";
 		return undefined;
 	});
 
