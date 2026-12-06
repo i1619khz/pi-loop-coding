@@ -1,0 +1,29 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { buildReviewPrompt } from "./reviewer.ts";
+import type { Goal } from "../state/types.ts";
+
+function fakeGoal(overrides: Partial<Goal> = {}): Goal {
+	return {
+		id: 1, title: "t", requirement: "r",
+		criteria: [{ n: 3, kind: "review", text: "说人话" }],
+		criteriaFrozen: true, amendments: [], status: "active", createdAt: "",
+		...overrides,
+	};
+}
+
+test("review prompt includes diff range in branch mode — review judges the PR", () => {
+	const prompt = buildReviewPrompt(fakeGoal({ branchMode: true, branchName: "loop/4-x", baseBranch: "main" }), "/p", {
+		baseBranch: "main", branchName: "loop/4-x", diffText: "diff --git a/f b/f\n+added",
+	});
+	assert.match(prompt, /按 PR 审/);
+	assert.match(prompt, /loop\/4-x/);
+	assert.match(prompt, /diff --git a\/f b\/f/);
+});
+
+test("non-branch mode unchanged — no diff block in prompt", () => {
+	const prompt = buildReviewPrompt(fakeGoal(), "/p");
+	assert.ok(!prompt.includes("按 PR 审"));
+	assert.ok(!prompt.includes("```diff"));
+	assert.match(prompt, /待判定的标准/);
+});

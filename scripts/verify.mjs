@@ -27,8 +27,9 @@ if (tsc.code !== 0) {
 	console.log("tsc-ok");
 }
 
-// 2. unit tests (node ≥22 runs .ts natively with type stripping)
-const test = run("node", ["--test", join("state", "store.test.ts")]);
+// 2. unit tests (node ≥22 runs .ts natively with type stripping) — ALL test
+// files, not just one: a suite that silently skips files is false evidence.
+const test = run("node", ["--test", join("state", "store.test.ts"), join("state", "git.test.ts"), join("review", "reviewer.test.ts")]);
 process.stdout.write(test.out);
 if (test.code !== 0) {
 	console.error("tests failed");

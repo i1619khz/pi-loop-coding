@@ -67,6 +67,7 @@ export function activateGoal(
 	state: LoopState,
 	criteria: Criterion[],
 	verifyCommand?: string[],
+	branchOpts?: { branchMode?: boolean; branchName?: string; baseBranch?: string },
 ): RuleResult {
 	const goal = state.goal;
 	if (!goal || goal.status !== "draft") return err("没有草案态的 goal 可激活。");
@@ -77,7 +78,15 @@ export function activateGoal(
 		return err("有 [machine] 类标准但没给验证命令——机器能验的标准必须配一条能跑的命令。");
 	}
 	const now = new Date().toISOString();
-	state.goal = { ...goal, criteria, criteriaFrozen: true, verifyCommand, status: "active", activatedAt: now };
+	state.goal = {
+		...goal,
+		criteria,
+		criteriaFrozen: true,
+		verifyCommand,
+		status: "active",
+		activatedAt: now,
+		...(branchOpts?.branchMode ? { branchMode: true, branchName: branchOpts.branchName, baseBranch: branchOpts.baseBranch } : {}),
+	};
 	state.phase = "plan";
 	return ok;
 }

@@ -36,9 +36,15 @@ import {
 } from "./state/store.ts";
 import { type Criterion, EMPTY_STATE, type LoopState } from "./state/types.ts";
 import { projectToFile } from "./persist/projection.ts";
+import { createBranch, gitStatus, goalBranchName, mergeBase, type GitExec } from "./state/git.ts";
 import { intentPromptGuideline, registerIntentWrappedTools } from "./intent/wrap.ts";
 
 export default function loopCoding(pi: ExtensionAPI) {
+	/** Minimal git runner over pi.exec — never shell, never mutating beyond checkout -b. */
+	const gitExec: GitExec = async (cmd, args, cwd) => {
+		const r = await pi.exec(cmd, args, { cwd, timeout: 30_000 });
+		return { code: r.code, stdout: r.stdout, stderr: r.stderr };
+	};
 	// Lazily copied from EMPTY_STATE until reconstruct() runs — in
 	// --no-session mode session lifecycle events may not fire, and the
 	// ledger must still work.
@@ -129,6 +135,7 @@ export default function loopCoding(pi: ExtensionAPI) {
 			requirement: Type.Optional(Type.String({ description: "需求重述:用户到底要什么,用用户的语言(create_goal)" })),
 			criteria: Type.Optional(Type.Array(CriterionSchema, { description: "验收标准 3-7 条,每条必须带 kind 标签(activate_goal/amend_criteria)" })),
 			verifyCommand: Type.Optional(Type.Array(Type.String(), { description: "验证命令数组,如 [\"npm\",\"test\"](activate_goal)" })),
+			branchMode: Type.Optional(Type.Boolean({ description: "分支模式:一个目标一个分支,审查按 PR 审。重活开,轻活不开(activate_goal)" })),
 			what: Type.Optional(Type.String({ description: "修订内容描述(amend_criteria)" })),
 			why: Type.Optional(Type.String({ description: "原因——作废和修改验收标准时必填,不许悄悄改" })),
 			todos: Type.Optional(
@@ -169,9 +176,24 @@ export default function loopCoding(pi: ExtensionAPI) {
 					return done(`📋 goal 草案 #${r.goal.id} 已立:「${r.goal.title}」\n下一步:侦察/澄清后用 activate_goal 冻结验收标准。`);
 				}
 				case "activate_goal": {
-					const r = activateGoal(state, (params.criteria ?? []) as Criterion[], params.verifyCommand);
+					// Branch mode: create the goal's branch BEFORE freezing — the
+					// branch is part of the contract. Plugin creates branches but
+					// never commits/pushes/merges; those belong to the user.
+					let branchOpts: { branchMode?: boolean; branchName?: string; baseBranch?: string } | undefined;
+					if (params.branchMode) {
+						const st = await gitStatus(gitExec, ctx.cwd);
+						if (!st.isRepo) return fail("分支模式需要项目在 git 仓库里——当前目录不是仓库。");
+						if (st.dirty) return fail("工作区还有没提交的改动——分支模式要求干净起步,先提交或暂存再激活。");
+						const goalId = state.goal?.id ?? state.nextGoalId;
+						const branchName = goalBranchName(goalId, state.goal?.title ?? "goal");
+						const createErr = await createBranch(gitExec, ctx.cwd, branchName);
+						if (createErr) return fail(createErr);
+						branchOpts = { branchMode: true, branchName, baseBranch: st.branch ?? "main" };
+					}
+					const r = activateGoal(state, (params.criteria ?? []) as Criterion[], params.verifyCommand, branchOpts);
 					if (!r.ok) return fail(r.error);
-					return done(`🎯 goal 已激活,验收标准冻结(${state.goal?.criteria.length} 条)。\n下一步:add_todos 分解步骤,获批后执行。`);
+					const branchLine = branchOpts ? `\n分支模式:已在 ${branchOpts.branchName} 上(基分支 ${branchOpts.baseBranch})。每个步骤完成记得提交;合并回主分支由你自己来。` : "";
+					return done(`🎯 goal 已激活,验收标准冻结(${state.goal?.criteria.length} 条)。${branchLine}\n下一步:add_todos 分解步骤,获批后执行。`);
 				}
 				case "amend_criteria": {
 					if (!params.what || !params.why) return fail("修改验收标准必须写清楚:what 改了什么,why 为什么改。不许做着做着悄悄把标准放宽。");
@@ -220,6 +242,21 @@ export default function loopCoding(pi: ExtensionAPI) {
 				case "verify": {
 					const goal = state.goal;
 					if (!goal?.verifyCommand?.length) return fail("goal 没有验证命令——activate_goal 时应提供 verifyCommand。");
+					// Branch mode discipline: verification must pin a committed,
+					// reproducible state — uncommitted changes make "what was
+					// verified" unknowable. The user commits; we never do it for them.
+					let gitHead: string | undefined;
+					if (goal.branchMode) {
+						const st = await gitStatus(gitExec, ctx.cwd);
+						if (!st.isRepo) return fail("分支模式的 goal 但当前目录不在 git 仓库里。");
+						if (st.branch !== goal.branchName) {
+							return fail(`当前不在目标分支上(在 ${st.branch ?? "分离头"},应在 ${goal.branchName})——切回去再验证,别在错的代码上验收。`);
+						}
+						if (st.dirty) {
+							return fail("工作区还有没提交的改动——分支模式下,验证必须针对提交过的确定状态。先 git commit(提交信息你自己写),再跑 verify。");
+						}
+						gitHead = st.head ?? undefined;
+					}
 					// pi.exec spawns without a shell — on Windows, npm/yarn/pnpm are
 					// .cmd wrapper scripts that plain spawn cannot execute. Run those
 					// through cmd.exe; real executables stay direct. If the direct
@@ -234,14 +271,16 @@ export default function loopCoding(pi: ExtensionAPI) {
 					const tail = output.slice(-4000);
 					const ev = recordEvidence(state, {
 						command: finalCommand,
+						gitHead,
 						exitCode: result.code,
 						outputTail: tail,
 						truncated: result.truncated,
 						killed: result.killed,
 					});
 					if (result.code === 0) {
+						const hashNote = gitHead ? `,代码状态 ${gitHead.slice(0, 8)}` : "";
 						return done(
-							`✅ verify 通过(exit 0,验证记录 #${ev.id})。\n` +
+							`✅ verify 通过(exit 0,验证记录 #${ev.id}${hashNote})。\n` +
 								`⚠️ 从现在起只要再改任何文件,这次验证就作废,交付前必须重跑。\n输出尾部:\n${tail.slice(-800)}`,
 						);
 					}
@@ -254,12 +293,24 @@ export default function loopCoding(pi: ExtensionAPI) {
 					if (!goal.criteria.some((c) => c.kind === "review")) return fail("这个 goal 没有 [review] 类标准,不需要隔离审查。");
 					state.phase = "review";
 					const { runReviewer, parseVerdict } = await import("./review/reviewer.ts");
+					// Branch mode: the reviewer has no bash, so we compute the
+					// PR diff ourselves and hand it over — review judges the diff,
+					// not the whole repository.
+					let diffContext: { baseBranch: string; branchName: string; diffText: string } | undefined;
+					if (goal.branchMode && goal.branchName && goal.baseBranch) {
+						const mb = await mergeBase(gitExec, ctx.cwd, goal.baseBranch);
+						const range = `${mb ?? goal.baseBranch}...HEAD`;
+						const diff = await gitExec("git", ["diff", range], ctx.cwd);
+						const stat = await gitExec("git", ["diff", "--stat", range], ctx.cwd);
+						const diffText = (stat.stdout + "\n" + diff.stdout).slice(0, 8000) || "(diff 为空——分支上还没有提交,审查没有对象)";
+						diffContext = { baseBranch: goal.baseBranch, branchName: goal.branchName, diffText };
+					}
 					// Inherit the HOST session's model — hard-learned: without this
 					// the reviewer subprocess falls to the global default model,
 					// whose auth may be broken, producing zero review output.
 					// ctx.model is a pi-ai Model; provider/id is the --model syntax.
 					const hostModel = ctx.model ? `${ctx.model.provider}/${ctx.model.id}` : process.env.PI_MODEL;
-					const { output, ok: spawnOk } = await runReviewer(pi, goal, ctx.cwd, hostModel);
+					const { output, ok: spawnOk } = await runReviewer(pi, goal, ctx.cwd, hostModel, diffContext);
 					const verdict = parseVerdict(output, goal);
 					recordReview(state, {
 						goalId: goal.id,

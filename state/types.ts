@@ -48,6 +48,12 @@ export interface Goal {
 	amendments: CriterionAmendment[];
 	/** Resolved verify command for machine criteria, e.g. ["npm","test"]. */
 	verifyCommand?: string[];
+	/** Branch mode: one goal one branch, PR-style review. Off = lightweight flow. */
+	branchMode?: boolean;
+	/** The branch this goal works on, e.g. loop/4-add-export. */
+	branchName?: string;
+	/** The base branch the goal diverged from (for PR-style diff review). */
+	baseBranch?: string;
 	status: GoalStatus;
 	createdAt: string;
 	activatedAt?: string;
@@ -92,6 +98,8 @@ export interface VerifyEvidence {
 	outputTail: string;
 	/** mutationSeq at execution time — freshness anchor. */
 	mutationSeq: number;
+	/** HEAD commit hash at execution time (branch mode) — what exactly was verified. */
+	gitHead?: string;
 	at: string;
 	truncated: boolean;
 	killed: boolean;

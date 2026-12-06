@@ -20,13 +20,24 @@ export interface ReviewerOutput {
 	unreliable: boolean;
 }
 
-export function buildReviewPrompt(goal: Goal, cwd: string): string {
+export function buildReviewPrompt(goal: Goal, cwd: string, diffContext?: { baseBranch: string; branchName: string; diffText: string }): string {
 	const reviewCriteria = goal.criteria.filter((c) => c.kind === "review");
+	const diffBlock = diffContext
+		? [
+				``,
+				`这次审查按 PR 审:工作在分支 ${diffContext.branchName} 上,基分支是 ${diffContext.baseBranch}。下面是这次工作相对于基分支的全部改动——审查以这个 diff 为准,验收标准没覆盖到的东西不用管:`,
+				``,
+				"```diff",
+				diffContext.diffText,
+				"```",
+			]
+		: [];
 	return [
 		`你是一个隔离的代码审查员。你没有参与任何实现工作,也不认识写代码的人。你的唯一任务:审查项目 ${cwd} 当前的代码,逐条判定以下验收标准是否成立。`,
 		``,
 		`项目目标:${goal.title}`,
 		`需求:${goal.requirement}`,
+		...diffBlock,
 		``,
 		`待判定的标准:`,
 		...reviewCriteria.map((c) => `${c.n}. ${c.text}`),
@@ -100,8 +111,9 @@ export async function runReviewer(
 	goal: Goal,
 	cwd: string,
 	model?: string,
+	diffContext?: { baseBranch: string; branchName: string; diffText: string },
 ): Promise<{ output: string; ok: boolean }> {
-	const prompt = buildReviewPrompt(goal, cwd);
+	const prompt = buildReviewPrompt(goal, cwd, diffContext);
 	const args = [
 		"--mode",
 		"json",
