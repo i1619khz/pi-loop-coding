@@ -33,6 +33,16 @@ export function registerPromptSections(rt: Runtime, intentLang: "zh" | "en") {
 			"Edit files only with the edit and write tools. One edit call can change several separate spots — no scripts for batch edits. " +
 			"Scripts in bash (python, node, powershell) may only read and compute, never write files — all writing goes through edit/write so the user sees every change.\n" +
 			"</editing>";
+		// Ask-before-acting — the lesson of the /loop close double rework: under
+		// pressure, understanding is the first thing cut because it produces no
+		// visible progress. But a requirement built on a guessed meaning is rework
+		// with interest. When the user's words carry two readings, lay both out
+		// and let them pick — never pick one silently and run.
+		sections["loop-coding-ask-first"] =
+			"<ask-first>\n" +
+			"When a requirement is ambiguous, ask before acting — lay out the readings you see and let the user pick. Never pick one silently and run. " +
+			"Asking produces no visible progress, but guessing wrong is rework with interest: this project's /loop close was rebuilt twice because a skipped question.\n" +
+			"</ask-first>";
 		// Commit-message style — the user ranked this a top rule: without it
 		// the model drifts back to the oily half-spoken half-translated voice.
 		// The hook and the tool validation enforce format; this enforces VOICE.
