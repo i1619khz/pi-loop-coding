@@ -112,6 +112,14 @@ test("speech prompt — word list absent until offense, named precisely after", 
 	assert.equal(scanJargon(warned).length, 0, "warning cites rather than uses");
 });
 
+test("speech prompt — shuorenhua principles present: essence-first, anti-coinage, meaning-over-list", () => {
+	const prompt = composeSpeechPrompt([]);
+	assert.ok(prompt.includes("what the thing itself is"), "essence-first principle present");
+	assert.ok(prompt.includes("coinage nobody says"), "anti-translation-coinage principle present");
+	assert.ok(prompt.includes("does no work in the sentence"), "meaning-over-wordlist principle present");
+	assert.equal(scanJargon(prompt).length, 0, "the rule itself survives its own scanner");
+});
+
 test("editing discipline prompt — present, names the rule, stays short", () => {
 	const src = readFileSync("index.ts", "utf-8");
 	const marker = 'sections["loop-coding-editing"]';

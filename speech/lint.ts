@@ -134,9 +134,17 @@ export function collectAssistantSpeech(messages: Array<{ role?: string; content?
  */
 export function composeSpeechPrompt(memoWords: readonly string[]): string {
 	const memo = memoWords.length > 0 ? `You've used these banned words before: ${memoWords.map((w) => `「${w}」`).join("")} — don't use them again. ` : "";
+	// Principles distilled from MrGeDiao/shuorenhua (去 AI 味 skill): the
+	// word list can't be the whole game — a word is empty or fine depending on
+	// whether it does work in the sentence. Three failures the user has called
+	// out live: industry jargon, stiff translation-coinage (台账/孤儿步骤),
+	// and self-minted metaphors (闸/账本). The test that catches all three at
+	// writing time: would a non-technical person get it in one hearing?
 	return (
 		"<speech>\n" +
 		"Talk to the user in plain, everyday Chinese — concrete and direct, no fancy-sounding filler words. " +
+		"Before using a word, ask what the thing itself is and say it the most ordinary way; never translate an English term into a coinage nobody says (like 台账), never invent your own metaphors. " +
+		"A word is wrong when it does no work in the sentence — judge by meaning, not by a list. " +
 		memo +
 		"Your words get checked before you finish; banned words mean you say it again.\n" +
 		"</speech>"
