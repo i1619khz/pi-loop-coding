@@ -60,6 +60,10 @@ pi -e ./index.ts          # 在本仓库目录直接加载测试
   `session_before_compact` 可定制压缩内容;`pi.appendEntry` 持久化状态;
   子进程 `pi --mode json --no-session --tools ...` 可起隔离审查 agent。
 
+## 界面渲染
+
+每次工具调用,界面上第一行是暗色的意图声明(`💭 工具名 · 做什么`),下面才是原来的内容。loop 和 commit 调用显示人话:「关闭目标」「跑验证」「提交:<信息第一行>」,不再是参数倾倒。渲染走 pi 的 `registerToolRenderer` 解析链,不动任何工具定义。
+
 ## commit 工具
 
 提交代码不再需要写 shell 脚本拼字符串:`commit` 工具的 `message` 参数原样传给 git,不经过 shell、不写临时文件——多行、引号、井号、中文怎么写都坏不了。可选 `files` 指定提交范围,省略则提交全部改动。纪律:工具只在显式调用时动手,绝不自动提交。
