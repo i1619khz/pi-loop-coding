@@ -23,6 +23,7 @@ import {
 	createWriteToolDefinition,
 } from "@earendil-works/pi-coding-agent";
 import { Type, type TSchema } from "typebox";
+import { Text, VStack } from "@earendil-works/pi-tui";
 
 export const INTENT_FIELD = "i";
 
@@ -40,6 +41,35 @@ export function intentPromptGuideline(lang: IntentLanguage): string {
 	return lang === "zh"
 		? "每次调用工具都要填 i 参数:中文、简短、「做什么:细节」格式,让用户一眼看懂你这一步在干嘛。"
 		: "Every tool call must include the i parameter: concise «Label: detail» in the user's language, stating what this step does and which part of the goal it serves.";
+}
+
+
+/**
+ * Compose the intent line shown above every tool call. Pure and exported
+ * for tests: the line is dim so it reads as annotation, not content.
+ */
+export function composeIntentPrefix(toolName: string, intent: string): string {
+	return `💭 ${toolName} · ${intent}`;
+}
+
+/**
+ * Wrap a renderCall: intent line on top, original rendering below untouched.
+ * Falls back to intent-only when the original tool has no renderer of its own
+ * (custom pi builds can ship definitions without renderers).
+ */
+export function wrapRenderCall(toolName: string, originalRenderCall: ((args: any, theme: any, context: any) => any) | undefined) {
+	return function renderCall(args: Record<string, unknown>, theme: any, context: any) {
+		const intent = typeof args?.[INTENT_FIELD] === "string" ? (args[INTENT_FIELD] as string) : "";
+		const intentText = new Text(theme.fg("dim", composeIntentPrefix(toolName, intent)), 0, 0);
+		const restArgs = { ...(args ?? {}) };
+		delete restArgs[INTENT_FIELD];
+		if (originalRenderCall) {
+			const below = originalRenderCall(restArgs, theme, context);
+			return new VStack([intentText, below]);
+		}
+		const path = restArgs.path ?? restArgs.command ?? "";
+		return new VStack([intentText, new Text(theme.fg("toolTitle", String(path)), 0, 0)]);
+	};
 }
 
 type AnyParams = Record<string, unknown>;
@@ -71,6 +101,7 @@ function wrapWithIntent(factory: (cwd: string) => any, cwd: string, lang: Intent
 	return {
 		...original,
 		parameters,
+		renderCall: wrapRenderCall(original.name, original.renderCall),
 		async execute(toolCallId: string, params: AnyParams, signal: AbortSignal, onUpdate: unknown, ctx: unknown) {
 			const { [INTENT_FIELD]: _intent, ...rest } = params;
 			return original.execute(toolCallId, rest, signal, onUpdate, ctx);
