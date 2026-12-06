@@ -19,7 +19,7 @@ import { registerCommitTool } from "./tool-commit.ts";
 import { registerPromptSections } from "./prompt-sections.ts";
 import { registerGates } from "./gates.ts";
 import { registerCompactGuard } from "./compact-guard.ts";
-import { closeGoal, reconcileGoal, registerMutation } from "./state/store.ts";
+import { closeGoal, decideWriteGate, reconcileGoal, registerMutation } from "./state/store.ts";
 import { projectToFile } from "./persist/projection.ts";
 import { intentRendererResolver, registerIntentWrappedTools } from "./intent/wrap.ts";
 import { loopToolRendererResolver } from "./render/loop-render.ts";
@@ -65,8 +65,23 @@ export default function loopCoding(pi: ExtensionAPI) {
 	pi.on("session_tree", async (_event, ctx) => rt.reconstruct(ctx));
 
 	pi.registerCommand("loop", {
-		description: "Show loop-coding status · /loop close closes the goal by your own hand",
+		description: "Show loop-coding status · /loop close closes the goal · /loop quick toggles goal-free small work",
 		handler: async (args, ctx) => {
+			// /loop quick — the user's own exemption hatch: small work (a typo,
+			// a one-line tweak) proceeds without goal/branch/todos. Only the
+			// user types it; the model can't self-declare smallness. Toggling
+			// off is the same command again — visible in the widget while on.
+			if ((args ?? "").trim() === "quick") {
+				rt.quickMode = !rt.quickMode;
+				rt.updateWidget(ctx);
+				ctx.ui.notify(
+					rt.quickMode
+						? "⚡ quick 模式开了:小修小补不用建 goal。再敲一次 /loop quick 关上。"
+						: "quick 模式关了:写操作重新需要 active goal。",
+					"info",
+				);
+				return;
+			}
 			const goal = rt.state?.goal;
 			if (!goal) {
 				ctx.ui.notify("loop-coding:当前无 goal。让模型 create_goal 开始。", "info");

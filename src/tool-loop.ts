@@ -148,12 +148,27 @@ export function registerLoopTool(rt: Runtime) {
 					if (critLint.length > 0) return fail(composeInputRefusal(critLint));
 					const r = activateGoal(state, (params.criteria ?? []) as Criterion[], params.verifyCommand, branchOpts);
 					if (!r.ok) return fail(r.error);
+					// Activation must carry the first batch of steps — user ruling:
+					// a task starts with goal+branch+todos, not with goal alone. The
+					// write gate would catch a step-less goal anyway, but failing
+					// HERE is one round-trip cheaper and the plan is part of the
+					// frozen contract, not an afterthought. More steps can always
+					// be added later with add_todos.
+					if (!params.todos?.length) {
+						return fail("activation needs the first batch of steps — pass todos with activate_goal (more can be added later with add_todos). A goal without a plan isn't a plan.");
+					}
+					const todoLintA = scanJargonFields(
+						params.todos.map((entry, i) => [`todo ${i + 1}`, typeof entry === "string" ? entry : entry.text] as [string, string]),
+					);
+					if (todoLintA.length > 0) return fail(composeInputRefusal(todoLintA));
+					const addR = addTodos(state, params.todos.map((entry) => (typeof entry === "string" ? { text: entry } : { ...entry })));
+					if (!addR.ok) return fail(addR.error);
 					const branchLine = branchOpts
 						? `\nBranch mode: on ${branchOpts.branchName} (base ${branchOpts.baseBranch}). Commit at each step completion; merging back is the user's job.`
 						: branchSkippedReason
 							? `\nBranch mode: ${branchSkippedReason}.`
 							: "\nBranch mode: off (explicit opt-out) — working straight on the current branch.";
-					return done(`🎯 goal activated, acceptance criteria frozen (${state.goal?.criteria.length}).${branchLine}\nNext: add_todos to break it into steps.`);
+					return done(`🎯 goal activated, acceptance criteria frozen (${state.goal?.criteria.length}), ${params.todos.length} step(s) planned.${branchLine}\nNext: start_todo the first step.`);
 				}
 				case "amend_criteria": {
 					if (!params.what || !params.why) return fail("amending criteria requires both: what changed and why. Quietly loosening standards mid-work is the exact fraud this prevents.");

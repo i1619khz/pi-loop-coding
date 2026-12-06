@@ -297,3 +297,18 @@ test("branch mode commit hint fires only when branch-mode active and tree dirty"
 	nb.goal!.branchMode = false;
 	assert.equal(branchModeCommitHint(nb, true), null);
 });
+
+test("write gate — no goal blocks, quick mode exempts, step-less goal blocks", async () => {
+	const { decideWriteGate } = await import("../src/state/store.ts");
+	const bare = freshState();
+	assert.ok(decideWriteGate(bare, false)?.includes("no active goal"), "no goal → blocked");
+	assert.equal(decideWriteGate(bare, true), null, "quick mode is the user's exemption");
+	const st = freshState();
+	st.goal = {
+		id: 1, title: "t", requirement: "r", criteria: [], criteriaFrozen: true, amendments: [],
+		status: "active", createdAt: "",
+	};
+	assert.ok(decideWriteGate(st, false)?.includes("no steps"), "active but step-less → blocked");
+	st.todos.push({ id: 1, goalId: 1, text: "step", status: "pending", createdAt: "", blockedBy: [], rework: false } as never);
+	assert.equal(decideWriteGate(st, false), null, "goal + steps → writes flow");
+});

@@ -29,6 +29,10 @@ export interface Runtime {
 	jargonNudges: ReturnType<typeof initialSettleNudge>;
 	/** Compaction stash — machine-spliced facts awaiting the next run. */
 	pendingVerbatimBlock: string | undefined;
+	/** Quick mode — user-typed /loop quick: small work may proceed without a
+	 * goal. The user turns it on AND off; the model never touches it. Visible
+	 * in the widget while on, because an invisible exemption is a hole. */
+	quickMode: boolean;
 	/** Widget updater — wired by index.ts after widget.ts loads. */
 	updateWidget(ctx: ExtensionContext): void;
 }
@@ -42,6 +46,7 @@ export function createRuntime(pi: ExtensionAPI): Runtime {
 		jargonHitTotal: 0,
 		jargonNudges: initialSettleNudge(),
 		pendingVerbatimBlock: undefined,
+		quickMode: false,
 		gitExec: async (cmd, args, cwd) => {
 			const r = await pi.exec(cmd, args, { cwd, timeout: 30_000 });
 			return { code: r.code, stdout: r.stdout, stderr: r.stderr };

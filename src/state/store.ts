@@ -465,3 +465,26 @@ export function decideSettleNudge(
 	const fire = count <= MAX_SETTLE_NUDGES_PER_SIGNATURE;
 	return { fire, count, next: { counts: { ...state.counts, [signature]: count } } };
 }
+
+/**
+ * The write gate — user ruling: real work starts with a goal, a branch and
+ * todos, enforced, not suggested. edit/write refuse when there is no active
+ * goal, or when the goal has no steps yet. The user's /loop quick mode is
+ * the only exemption, and it is theirs alone — the model cannot self-declare
+ * smallness. Pure decision so the refusal text is unit-testable.
+ */
+export function decideWriteGate(state: LoopState, quickMode: boolean): string | null {
+	if (quickMode) return null;
+	const goal = state.goal;
+	if (!goal || goal.status !== "active") {
+		return (
+			"✋ blocked: no active goal — real work starts with a goal, not with edits. " +
+			"Create one (create_goal → activate_goal → add_todos), or ask the user whether this is small enough for /loop quick."
+		);
+	}
+	const hasSteps = state.todos.some((t) => t.goalId === goal.id && t.status !== "voided");
+	if (!hasSteps) {
+		return "✋ blocked: the active goal has no steps yet — break it down with add_todos before touching files.";
+	}
+	return null;
+}

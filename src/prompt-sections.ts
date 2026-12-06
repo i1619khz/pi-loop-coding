@@ -33,6 +33,15 @@ export function registerPromptSections(rt: Runtime, intentLang: "zh" | "en") {
 			"Edit files only with the edit and write tools. One edit call can change several separate spots — no scripts for batch edits. " +
 			"Scripts in bash (python, node, powershell) may only read and compute, never write files — all writing goes through edit/write so the user sees every change.\n" +
 			"</editing>";
+		// The write gate — user ruling: real work starts with goal+branch+todos,
+		// enforced. Telling the model the gate exists upfront saves a pointless
+		// round-trip into a refusal.
+		sections["loop-coding-write-gate"] =
+			"<write-gate>\n" +
+			"edit/write/commit refuse to run without an active goal that has steps — activation must carry the first todos, more can be added anytime with add_todos. " +
+			"Branch mode is on by default; pass branchMode: false only for light work. " +
+			"If the user asks for a small fix without a goal, don't self-declare it small — ask them whether to /loop quick.\n" +
+			"</write-gate>";
 		// Ask-before-acting — the lesson of the /loop close double rework: under
 		// pressure, understanding is the first thing cut because it produces no
 		// visible progress. But a requirement built on a guessed meaning is rework

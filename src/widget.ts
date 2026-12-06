@@ -11,13 +11,20 @@ export function updateWidget(rt: Runtime, ctx: ExtensionContext) {
 	if (!ctx.hasUI) return;
 	const goal = rt.state?.goal;
 	if (!goal || (goal.status !== "active" && goal.status !== "draft")) {
-		ctx.ui.setWidget("loop-coding", undefined);
+		// quick mode stays visible even with no goal — an invisible exemption
+		// is a hole; the user must always see the hatch is open.
+		if (rt.quickMode) {
+			ctx.ui.setWidget("loop-coding", [ctx.ui.theme.fg("warning", "⚡ quick 模式开着:写操作不需要 goal")]);
+		} else {
+			ctx.ui.setWidget("loop-coding", undefined);
+		}
 		ctx.ui.setStatus("loop-coding", undefined);
 		return;
 	}
 	const theme = ctx.ui.theme;
 	const lines: string[] = [];
 	lines.push(theme.fg("accent", `🎯 goal: ${goal.title}`) + theme.fg("muted", ` [${goal.status}]`));
+	if (rt.quickMode) lines.push(theme.fg("warning", "⚡ quick 模式开着:写操作不需要 goal"));
 	const open = rt.state.todos.filter((t) => t.goalId === goal.id && t.status !== "voided");
 	for (const t of open) {
 		const text = t.text.length > 60 ? `${t.text.slice(0, 57)}...` : t.text;

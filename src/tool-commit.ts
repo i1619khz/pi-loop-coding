@@ -12,6 +12,7 @@ import { join } from "node:path";
 import { Type } from "typebox";
 import type { Runtime } from "./runtime.ts";
 import { COMMIT_TYPES, composeCommitMessage, createCommit, scopeCandidates } from "./state/git.ts";
+import { decideWriteGate } from "./state/store.ts";
 
 /** Real files and directories at the project root — the scope vocabulary. */
 function realScopeCandidates(cwd: string): string[] {
@@ -55,6 +56,9 @@ The result previews the exact message that was committed. Never auto-commits; on
 		}),
 		async execute(_id, params, _signal, _onUpdate, ctx) {
 			const fail = (error: string) => ({ content: [{ type: "text" as const, text: `❌ ${error}` }], details: {}, isError: true });
+			// A commit IS a write — same gate as edit/write, same exemption.
+			const gateRefusal = decideWriteGate(rt.state, rt.quickMode);
+			if (gateRefusal) return fail(gateRefusal);
 			const composed = composeCommitMessage({ type: params.type, scope: params.scope, subject: params.subject, bullets: params.bullets });
 			if (!composed.ok) return fail(composed.error);
 			// Scope reality check: it must name a real file or directory of this

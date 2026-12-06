@@ -155,19 +155,30 @@ export function registerIntentWrappedTools(
 	cwd: string,
 	lang: IntentLanguage,
 	onIntent?: (toolName: string, intent: string) => void,
+	writeGate?: (toolName: string) => string | null,
 ): void {
 	for (const factory of [createReadToolDefinition, createBashToolDefinition, createEditToolDefinition, createWriteToolDefinition] as const) {
 		const original = factory(cwd);
 		const wrapped = wrapWithIntent(factory, cwd, lang);
-		if (onIntent) {
+		if (onIntent || writeGate) {
 			const innerExecute = wrapped.execute;
 			wrapped.execute = async (toolCallId: string, params: AnyParams, signal: AbortSignal, onUpdate: unknown, ctx: unknown) => {
 				const intent = params[INTENT_FIELD];
-				if (typeof intent === "string" && intent.trim().length >= 2) {
+				if (onIntent && typeof intent === "string" && intent.trim().length >= 2) {
 					try {
 						onIntent(original.name, intent.trim());
 					} catch {
 						/* ledger must never break execution */
+					}
+				}
+				// The write gate — edit/write carry real mutations, read/bash do
+				// not (bash spawns are the caller's own responsibility). No active
+				// goal means no writes, unless the user opened quick mode. This is
+				// a quality gate, not a nudge: it blocks, it never pokes.
+				if (writeGate && (original.name === "edit" || original.name === "write")) {
+					const refusal = writeGate(original.name);
+					if (refusal) {
+						return { content: [{ type: "text" as const, text: refusal }], details: {}, isError: true };
 					}
 				}
 				return innerExecute(toolCallId, params, signal, onUpdate, ctx);
