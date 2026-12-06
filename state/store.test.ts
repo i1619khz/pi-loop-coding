@@ -239,3 +239,44 @@ test("in_progress exclusivity survives the reducer rewrite", () => {
 	assert.equal(r.ok, false);
 	if (!r.ok) assert.match(r.error, /一次只做一步/);
 });
+
+// ---------------------------------------------------------------------------
+// Settle gate: signature-scoped nudge counting
+// ---------------------------------------------------------------------------
+
+import { decideSettleNudge, initialSettleNudge } from "./store.ts";
+
+test("same blocker signature nudges at most twice, then silence", () => {
+	let s = initialSettleNudge();
+	const d1 = decideSettleNudge(s, "review stale");
+	assert.equal(d1.fire, true);
+	assert.equal(d1.count, 1);
+	const d2 = decideSettleNudge(d1.next, "review stale");
+	assert.equal(d2.fire, true);
+	assert.equal(d2.count, 2);
+	const d3 = decideSettleNudge(d2.next, "review stale");
+	assert.equal(d3.fire, false);
+	const d4 = decideSettleNudge(d3.next, "review stale");
+	assert.equal(d4.fire, false);
+});
+
+test("a changed blocker re-arms the nudge — new problems deserve fresh voice", () => {
+	let s = initialSettleNudge();
+	s = decideSettleNudge(s, "a").next;
+	s = decideSettleNudge(s, "a").next;
+	assert.equal(decideSettleNudge(s, "a").fire, false);
+	const d = decideSettleNudge(s, "a|new blocker");
+	assert.equal(d.fire, true);
+	assert.equal(d.count, 1);
+});
+
+test("resolution clears the record — a recurrence is a new problem", () => {
+	let s = initialSettleNudge();
+	s = decideSettleNudge(s, "a").next;
+	s = decideSettleNudge(s, "a").next;
+	assert.equal(decideSettleNudge(s, "a").fire, false);
+	s = decideSettleNudge(s, null).next; // blockers resolved once
+	const d = decideSettleNudge(s, "a");
+	assert.equal(d.fire, true);
+	assert.equal(d.count, 1);
+});

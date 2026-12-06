@@ -427,3 +427,36 @@ export function logNonceFailure(state: LoopState, criterionN: number, typed: str
 		why: "nonce 复述挑战用于区分真人与自动化:知道挑战内容才能答对;答错说明应答方没有看到对话框内容",
 	});
 }
+
+// ---------------------------------------------------------------------------
+// Settle gate: signature-scoped nudge counting
+// Found live: nudgesThisRun reset on every agent_start, so the promised
+// "at most 2 times" never engaged — the gate repeated forever at "第 1 次".
+// Count per blocker signature instead: same blockers → escalating silence,
+// changed blockers → fresh voice, resolved-then-recurred → new problem.
+// ---------------------------------------------------------------------------
+
+export interface SettleNudgeState {
+	/** signature (join of blockers) → how many times already nudged. */
+	counts: Record<string, number>;
+}
+
+export const MAX_SETTLE_NUDGES_PER_SIGNATURE = 2;
+
+export function initialSettleNudge(): SettleNudgeState {
+	return { counts: {} };
+}
+
+/**
+ * null signature means "no active blockers this turn" — the record clears,
+ * because a recurrence after resolution is a NEW problem, not repetition.
+ */
+export function decideSettleNudge(
+	state: SettleNudgeState,
+	signature: string | null,
+): { fire: boolean; count: number; next: SettleNudgeState } {
+	if (signature === null) return { fire: false, count: 0, next: { counts: {} } };
+	const count = (state.counts[signature] ?? 0) + 1;
+	const fire = count <= MAX_SETTLE_NUDGES_PER_SIGNATURE;
+	return { fire, count, next: { counts: { ...state.counts, [signature]: count } } };
+}

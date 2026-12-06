@@ -18,6 +18,8 @@ import {
 	addTodos,
 	amendCriteria,
 	decideNoGoalNudge,
+	decideSettleNudge,
+	initialSettleNudge,
 	judgeNonceAnswer,
 	logNonceFailure,
 	makeNonce,
@@ -434,6 +436,7 @@ export default function loopCoding(pi: ExtensionAPI) {
 	// and the next run's goal anchor will surface it again.
 	const MAX_NUDGES = 2;
 	let nudgesThisRun = 0;
+	let settleNudges = initialSettleNudge();
 	// Session-scoped: deliberately NOT reset on agent_start — resetting per
 	// run is what made identical nudges resurrect every turn.
 	let noGoalNudgeCount = 0;
@@ -442,28 +445,37 @@ export default function loopCoding(pi: ExtensionAPI) {
 	});
 
 	pi.on("agent_before_settle", async (event) => {
-		if (nudgesThisRun >= MAX_NUDGES) return undefined;
 		const goal = state?.goal;
 
 		// Case 1: active goal that hasn't been reconciled closed.
 		if (goal?.status === "active") {
 			const report = reconcileGoal(state, { humanConfirmed: [] });
 			if (!report.canClose) {
-				nudgesThisRun++;
+				const signature = report.blockers.join("|");
+				const decision = decideSettleNudge(settleNudges, signature);
+				settleNudges = decision.next;
+				if (!decision.fire) return undefined; // said twice already — user owns the clock now
+				const blockersText = report.blockers.map((b) => `- ${b}`).join("\n");
+				const content =
+					decision.count === 1
+						? `[loop-coding] 还不能结束:goal「${goal.title}」没有验收完:\n` +
+							blockersText +
+							`\n你只有三个选择:\n` +
+							`1. 把缺的补上:跑 verify,然后 reconcile 核对,最后 close_goal;\n` +
+							`2. 放弃这个 goal:abandon_goal 并写明原因——放弃是允许的,悄悄不算完是不允许的;\n` +
+							`3. 告诉用户你卡在哪,让用户决定怎么办。`
+						: `[loop-coding] 最后一次提醒:goal「${goal.title}」还没验收完,卡点没变:\n` +
+							blockersText +
+							`\n我催不动了——同样的原因催第三次就是噪音。从现在起这个 goal 就这么开着,` +
+							`由你决定什么时候解决;账本跨会话存活,什么时候回来都接得上。` +
+							`如果卡点变了我会重新提醒。`;
 				return {
 					entries: [
 						...event.entries,
 						{
 							type: "custom_message" as const,
 							customType: "loop-coding-settle-gate",
-							content:
-								`[loop-coding] 还不能结束:goal「${goal.title}」没有验收完:\n` +
-								report.blockers.map((b) => `- ${b}`).join("\n") +
-								`\n你只有三个选择:\n` +
-								`1. 把缺的补上:跑 verify,然后 reconcile 核对,最后 close_goal;\n` +
-								`2. 放弃这个 goal:abandon_goal 并写明原因——放弃是允许的,悄悄不算完是不允许的;\n` +
-								`3. 告诉用户你卡在哪,让用户决定怎么办。\n` +
-								`(这个提醒最多出现 ${MAX_NUDGES} 次,这是第 ${nudgesThisRun} 次)`,
+							content,
 							display: false,
 						},
 					],
