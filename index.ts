@@ -40,6 +40,7 @@ import { projectToFile } from "./persist/projection.ts";
 import { createBranch, createCommit, gitStatus, goalBranchName, mergeBase, type GitExec } from "./state/git.ts";
 import { intentPromptGuideline, intentRendererResolver, registerIntentWrappedTools } from "./intent/wrap.ts";
 import { loopToolRendererResolver } from "./render/loop-render.ts";
+import { collectAssistantSpeech, composeJargonNudge, jargonLedgerDetails, scanJargon } from "./speech/lint.ts";
 
 export default function loopCoding(pi: ExtensionAPI) {
 	/** Minimal git runner over pi.exec — never shell, never mutating beyond checkout -b. */
@@ -453,6 +454,14 @@ export default function loopCoding(pi: ExtensionAPI) {
 		const sections = event.systemPromptOptions?.sections as Record<string, string> | undefined;
 		if (!sections) return undefined;
 		sections["loop-coding-intent"] = intentPromptGuideline(INTENT_LANG);
+		// Plain-speech rule — short and fixed, so it rides the cache-friendly
+		// section diff for free. The gate is the hard part; this is the cheap
+		// first layer that keeps most jargon from being typed at all.
+		sections["loop-coding-speech"] =
+			"<speech>\n" +
+			"对用户说话用平常中文。不许用这些词:抓手、赋能、拉通、颗粒度、组合拳、心智、痒点、引爆、操盘、一站式。" +
+			"想说这类词时,换成具体说法:不说「对齐」说「核对成一样」,不说「落地」说「做出来用」。说完前会有人检查,说了要重说。\n" +
+			"</speech>";
 		return undefined;
 	});
 
@@ -524,6 +533,8 @@ export default function loopCoding(pi: ExtensionAPI) {
 	const MAX_NUDGES = 2;
 	let nudgesThisRun = 0;
 	let settleNudges = initialSettleNudge();
+	let jargonNudges = initialSettleNudge();
+	let jargonHitTotal = 0;
 	// Session-scoped: deliberately NOT reset on agent_start — resetting per
 	// run is what made identical nudges resurrect every turn.
 	let noGoalNudgeCount = 0;
@@ -532,6 +543,36 @@ export default function loopCoding(pi: ExtensionAPI) {
 	});
 
 	pi.on("agent_before_settle", async (event) => {
+		// Case 0: plain-speech gate. What the assistant just said is scanned;
+		// jargon bounces the turn back for a restatement. Same discipline as
+		// the goal gate: at most twice per distinct offense, then silence —
+		// nagging is noise, and noise trains ignoring. The original words
+		// stay in the transcript (they were already streamed); the correction
+		// follows, and the count lands in the ledger.
+		const speech = collectAssistantSpeech((event.context?.contextMessages ?? []) as Array<{ role?: string; content?: unknown }>);
+		const hits = speech ? scanJargon(speech) : [];
+		if (hits.length > 0) {
+			jargonHitTotal += hits.length;
+			const signature = `jargon:${hits.map((h) => h.word).sort().join(",")}`;
+			const decision = decideSettleNudge(jargonNudges, signature);
+			jargonNudges = decision.next;
+			if (decision.fire) {
+				return {
+					entries: [
+						...event.entries,
+						{
+							type: "custom_message" as const,
+							customType: "loop-coding-speech-gate",
+							content: `[loop-coding] ${composeJargonNudge(hits)}`,
+							display: false,
+							details: jargonLedgerDetails(hits, jargonHitTotal),
+						},
+					],
+					continue: true,
+				};
+			}
+		}
+
 		const goal = state?.goal;
 
 		// Case 1: active goal that hasn't been reconciled closed.
