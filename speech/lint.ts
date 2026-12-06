@@ -94,9 +94,16 @@ export function composeJargonNudge(hits: JargonHit[]): string {
  * thing we depend on.
  */
 export function collectAssistantSpeech(messages: Array<{ role?: string; content?: unknown }>): string {
+	// The window boundary is the last message that starts a new reply: a
+	// user message OR a custom message. The gate's own nudge is a custom
+	// message (role "custom", not "user" — verified in pi's messages.d.ts),
+	// so without counting custom the offending text stays in-window forever
+	// and every rewrite re-trips the gate — a deadlock we watched live: the
+	// max-2-escapes valve had to kill a gate that couldn't be satisfied.
 	let lastUserIndex = -1;
 	for (let i = messages.length - 1; i >= 0; i--) {
-		if (messages[i]?.role === "user") {
+		const role = messages[i]?.role;
+		if (role === "user" || role === "custom") {
 			lastUserIndex = i;
 			break;
 		}

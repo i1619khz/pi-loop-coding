@@ -73,6 +73,32 @@ test("collectAssistantSpeech — earlier turns are out of scope", () => {
 	assert.ok(speech.includes("刚说的"));
 });
 
+test("gate nudge boundary — custom role resets the window, rewrites can wash clean", () => {
+	// the exact live-fire deadlock: offending message, then the gate's own
+	// nudge (role custom), then a clean rewrite — the rewrite must scan clean
+	const messages = [
+		{ role: "user", content: "试一下" },
+		{ role: "assistant", content: "我们要赋能团队" },
+		{ role: "custom", content: "[loop-coding] Your last reply used jargon..." },
+		{ role: "assistant", content: "给团队加把劲,让大家更能干" },
+	];
+	const speech = collectAssistantSpeech(messages);
+	assert.ok(!speech.includes("赋能"), "the offending text is out of window after the nudge");
+	assert.ok(speech.includes("加把劲"), "the rewrite is what's being scanned");
+	assert.equal(scanJargon(speech).length, 0, "a clean rewrite scans clean — the gate can be satisfied");
+});
+
+test("gate nudge boundary — dirty rewrite still caught", () => {
+	const messages = [
+		{ role: "user", content: "试一下" },
+		{ role: "assistant", content: "我们要赋能团队" },
+		{ role: "custom", content: "[loop-coding] nudge" },
+		{ role: "assistant", content: "换个说法还是要拉通各方" },
+	];
+	const hits = scanJargon(collectAssistantSpeech(messages));
+	assert.deepEqual(hits.map((h) => h.word), ["拉通"], "jargon in the rewrite itself still hits");
+});
+
 test("speech prompt — word list absent until offense, named precisely after", () => {
 	// no offense: the list costs nothing — not one banned word appears
 	const clean = composeSpeechPrompt([]);
