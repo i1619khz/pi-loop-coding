@@ -59,3 +59,7 @@ pi -e ./index.ts          # 在本仓库目录直接加载测试
   `pi.exec` 可亲自执行验证命令;`agent_before_settle` 可阻止收工;
   `session_before_compact` 可定制压缩内容;`pi.appendEntry` 持久化状态;
   子进程 `pi --mode json --no-session --tools ...` 可起隔离审查 agent。
+
+## commit 工具
+
+提交代码不再需要写 shell 脚本拼字符串:`commit` 工具的 `message` 参数原样传给 git,不经过 shell、不写临时文件——多行、引号、井号、中文怎么写都坏不了。可选 `files` 指定提交范围,省略则提交全部改动。纪律:工具只在显式调用时动手,绝不自动提交。
