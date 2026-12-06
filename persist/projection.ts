@@ -29,32 +29,59 @@ function statusMark(t: Todo): string {
 	}
 }
 
-function renderGoalBlock(state: LoopState, goal: Goal): string {
+// Exported for tests — the renderer is a pure function of (state, goal).
+export function renderGoalBlock(state: LoopState, goal: Goal): string {
 	const lines: string[] = [];
-	const created = goal.createdAt.slice(11, 16);
-	const activated = goal.activatedAt ? `,${goal.activatedAt.slice(11, 16)} 激活` : "";
-	lines.push(`## goal:${goal.title}(${created} 立项${activated})`);
-	lines.push(`**验收标准**:${goal.criteria.map((c) => `${c.n}. [${c.kind}] ${c.text}`).join(" / ") || "(未冻结)"}`);
-	if (goal.verifyCommand?.length) lines.push(`**验证命令**:\`${goal.verifyCommand.join(" ")}\``);
-	lines.push(`**状态**:${goal.status}`);
-	for (const a of goal.amendments) {
-		lines.push(`**修订** ${a.ts.slice(11, 16)}:${a.what} —— 理由:${a.why}`);
-	}
+
+	// The surface is a work log: title, one human paragraph, the todo lines.
+	// Everything the machine needs (criteria, amendments, verify command)
+	// lives in the folded details block — present, complete, but not in the face.
+	lines.push(`## ${goal.title}`);
 	lines.push("");
-	for (const t of state.todos.filter((t) => t.goalId === goal.id)) {
-		const time = t.completedAt ? ` (${t.completedAt.slice(11, 16)} ✓)` : "";
-		const rework = t.rework && t.status !== "pending" ? "(返工)" : "";
-		const voided = t.status === "voided" ? ` → 作废:${t.voidReason}` : "";
-		const deps = t.blockedBy?.length && t.status === "pending" ? ` (等 #${t.blockedBy.join("、#")})` : "";
-		lines.push(`- ${statusMark(t)} ${t.id}. ${t.text}${time}${rework}${voided}${deps}`);
+	if (goal.requirement) {
+		lines.push(goal.requirement);
+		lines.push("");
 	}
+	for (const t of state.todos.filter((t) => t.goalId === goal.id)) {
+		const time = t.completedAt ? ` (${t.completedAt.slice(11, 16)})` : "";
+		const rework = t.rework && t.status !== "pending" ? "(返工)" : "";
+		const voided = t.status === "voided" ? ` —— 作废:${t.voidReason}` : "";
+		const deps = t.blockedBy?.length && t.status === "pending" ? ` (等 #${t.blockedBy.join("、#")})` : "";
+		lines.push(`- ${statusMark(t)} ${t.text}${time}${rework}${voided}${deps}`);
+	}
+
+	// Terminal line on the surface: one line, human-readable.
 	if (goal.status === "completed") {
 		lines.push("");
-		lines.push(`**终态**:completed ${goal.closedAt?.slice(11, 16) ?? ""}(验收全部通过)`);
+		lines.push(`> ${goal.closedAt?.slice(11, 16) ?? ""} 完成,验收全部通过`);
 	} else if (goal.status === "abandoned") {
 		lines.push("");
-		lines.push(`**终态**:abandoned ${goal.closedAt?.slice(11, 16) ?? ""} —— 理由:${goal.abandonReason}`);
+		lines.push(`> ${goal.closedAt?.slice(11, 16) ?? ""} 放弃 —— ${goal.abandonReason}`);
 	}
+
+	// The machine's ledger, folded away: complete evidence, invisible at a glance.
+	lines.push("");
+	lines.push("<details>");
+	lines.push("<summary>验收与过程</summary>");
+	lines.push("");
+	if (goal.criteria.length) {
+		for (const c of goal.criteria) {
+			lines.push(`- 验收 ${c.n} [${c.kind}]:${c.text}`);
+		}
+		lines.push("");
+	}
+	if (goal.verifyCommand?.length) {
+		lines.push(`- 验证命令:\`${goal.verifyCommand.join(" ")}\``);
+	}
+	if (goal.branchMode && goal.branchName) {
+		lines.push(`- 分支:\`${goal.branchName}\`(基分支 ${goal.baseBranch ?? "?"})`);
+	}
+	for (const a of goal.amendments) {
+		lines.push(`- 修订 ${a.ts.slice(11, 16)}:${a.what} —— ${a.why}`);
+	}
+	lines.push(`- 状态:${goal.status}(${goal.createdAt.slice(11, 16)} 立项)`);
+	lines.push("");
+	lines.push("</details>");
 	return lines.join("\n");
 }
 
