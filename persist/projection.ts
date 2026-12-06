@@ -45,7 +45,8 @@ function renderGoalBlock(state: LoopState, goal: Goal): string {
 		const time = t.completedAt ? ` (${t.completedAt.slice(11, 16)} ✓)` : "";
 		const rework = t.rework && t.status !== "pending" ? "(返工)" : "";
 		const voided = t.status === "voided" ? ` → 作废:${t.voidReason}` : "";
-		lines.push(`- ${statusMark(t)} ${t.id}. ${t.text}${time}${rework}${voided}`);
+		const deps = t.blockedBy?.length && t.status === "pending" ? ` (等 #${t.blockedBy.join("、#")})` : "";
+		lines.push(`- ${statusMark(t)} ${t.id}. ${t.text}${time}${rework}${voided}${deps}`);
 	}
 	if (goal.status === "completed") {
 		lines.push("");

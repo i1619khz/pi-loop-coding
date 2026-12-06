@@ -124,3 +124,118 @@ test("nonce failure becomes public record in amendments", () => {
 	logNonceFailure(state, 3, "0000");
 	assert.ok(state.goal?.amendments.some((a) => a.what.includes("nonce 挑战收到错误答案")));
 });
+
+// ---------------------------------------------------------------------------
+// rpiv-todo merge: reducer machinery with our policy
+// ---------------------------------------------------------------------------
+
+import { applyTodoMutation, isTransitionValid } from "./todo-reducer.ts";
+import { detectCycle } from "./task-graph.ts";
+import { readFileSync } from "node:fs";
+
+function goalState(): LoopState {
+	const state = freshState();
+	store.createGoal(state, "t", "r");
+	store.activateGoal(state, [
+		{ n: 1, kind: "machine", text: "m1" },
+		{ n: 2, kind: "machine", text: "m2" },
+		{ n: 3, kind: "machine", text: "m3" },
+	], ["node", "x"]);
+	return state;
+}
+
+test("detectCycle catches a real cycle through existing tasks", () => {
+	const todos = [
+		{ id: 1, goalId: 1, text: "a", status: "pending", rework: false, blockedBy: [2], createdAt: "" },
+		{ id: 2, goalId: 1, text: "b", status: "pending", rework: false, createdAt: "" },
+	] as never[];
+	assert.equal(detectCycle(todos, 2, [1]), true);
+	assert.equal(detectCycle(todos, 2, []), false);
+});
+
+test("batch create rejects forward and mutual intra-batch references", () => {
+	const fwd = applyTodoMutation([], "add", {
+		goalId: 1,
+		items: [
+			{ text: "first", blockedBy: [2] },
+			{ text: "second" },
+		],
+	});
+	assert.equal(fwd.op.kind, "error");
+	const self = applyTodoMutation([], "add", {
+		goalId: 1,
+		items: [{ text: "only", blockedBy: [1] }],
+	});
+	assert.equal(self.op.kind, "error");
+});
+
+test("batch create accepts backward intra-batch dependencies — plans are chains", () => {
+	const r = applyTodoMutation([], "add", {
+		goalId: 1,
+		items: [
+			{ text: "first" },
+			{ text: "second", blockedBy: [1] },
+		],
+	});
+	assert.equal(r.op.kind, "add");
+});
+
+test("batch create accepts dependency on an EXISTING todo", () => {
+	const existing = [{ id: 1, goalId: 1, text: "old", status: "pending", rework: false, createdAt: "" }] as never[];
+	const r = applyTodoMutation(existing, "add", {
+		goalId: 1,
+		items: [{ text: "new", blockedBy: [1] }],
+	});
+	assert.equal(r.op.kind, "add");
+});
+
+test("blocked todo cannot start — the dependency graph bites", () => {
+	const state = goalState();
+	store.addTodos(state, [{ text: "prerequisite" }, { text: "dependent", blockedBy: [1] }]);
+	// dependent is #2, blocked by #1 which is still pending
+	const r = store.startTodo(state, 2);
+	assert.equal(r.ok, false);
+	if (!r.ok) assert.match(r.error, /前置步骤/);
+	// after completing #1, #2 may start
+	store.startTodo(state, 1);
+	store.completeTodo(state, 1);
+	const r2 = store.startTodo(state, 2);
+	assert.equal(r2.ok, true);
+});
+
+test("completed cannot reopen — transitions are one-way", () => {
+	assert.equal(isTransitionValid("completed", "in_progress"), false);
+	assert.equal(isTransitionValid("completed", "pending"), false);
+	assert.equal(isTransitionValid("in_progress", "pending"), false);
+	assert.equal(isTransitionValid("pending", "completed"), false);
+	assert.equal(isTransitionValid("pending", "in_progress"), true);
+	assert.equal(isTransitionValid("in_progress", "completed"), true);
+	assert.equal(isTransitionValid("voided", "pending"), false);
+});
+
+test("void requires a reason — silent disappearance is the one illegal act", () => {
+	const state = goalState();
+	store.addTodos(state, [{ text: "doomed" }]);
+	const r = store.voidTodo(state, 1, "  ");
+	assert.equal(r.ok, false);
+	const r2 = store.voidTodo(state, 1, "方向变了");
+	assert.equal(r2.ok, true);
+});
+
+test("provenance headers on copied files — attribution is part of the machine", () => {
+	const tg = readFileSync(new URL("./task-graph.ts", import.meta.url), "utf-8");
+	const tr = readFileSync(new URL("./todo-reducer.ts", import.meta.url), "utf-8");
+	assert.match(tg, /Copied from @juicesharp\/rpiv-todo \(MIT\)/);
+	assert.match(tg, /copied 2026-12-03/);
+	assert.match(tr, /Adapted from @juicesharp\/rpiv-todo \(MIT\)/);
+	assert.match(tr, /adapted 2026-12-03/);
+});
+
+test("in_progress exclusivity survives the reducer rewrite", () => {
+	const state = goalState();
+	store.addTodos(state, [{ text: "one" }, { text: "two" }]);
+	assert.equal(store.startTodo(state, 1).ok, true);
+	const r = store.startTodo(state, 2);
+	assert.equal(r.ok, false);
+	if (!r.ok) assert.match(r.error, /一次只做一步/);
+});

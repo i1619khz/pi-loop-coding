@@ -15,6 +15,7 @@ import {
 	failureSignature,
 	isEvidenceFresh,
 } from "./types.ts";
+import { applyTodoMutation, type AddTodoItem } from "./todo-reducer.ts";
 
 export type RuleResult = { ok: true } | { ok: false; error: string };
 
@@ -142,54 +143,42 @@ export function abandonGoal(state: LoopState, reason: string): RuleResult {
 // Todo lifecycle — the step ledger
 // ---------------------------------------------------------------------------
 
-export function addTodos(state: LoopState, items: { text: string; rework?: boolean }[]): RuleResult {
+/**
+ * Todo mutations route through the pure reducer (state/todo-reducer.ts,
+ * adapted from rpiv-todo) and commit back in place — the store-wide
+ * mutation discipline stays uniform while the todos slice gains the
+ * reducer's exhaustive validation: dependency cycles, dangling blockers,
+ * sibling batch references, one-way transitions.
+ */
+export function addTodos(state: LoopState, items: AddTodoItem[]): RuleResult {
 	const goal = state.goal;
 	if (!goal || goal.status !== "active") return err("没有 active goal——todo 必须挂在激活的 goal 下,不允许孤儿 todo。");
-	for (const item of items) {
-		state.todos.push({
-			id: state.nextTodoId++,
-			goalId: goal.id,
-			text: item.text,
-			status: "pending",
-			rework: item.rework ?? false,
-			createdAt: new Date().toISOString(),
-		});
-	}
+	const result = applyTodoMutation(state.todos, "add", { items, goalId: goal.id, now: new Date().toISOString() });
+	if (result.op.kind === "error") return err(result.op.message);
+	state.todos = result.todos;
+	state.nextTodoId = state.todos.reduce((m, t) => Math.max(m, t.id), 0) + 1;
 	if (state.phase === "plan") state.phase = "implement";
 	return ok;
 }
 
 export function startTodo(state: LoopState, id: number): RuleResult {
-	const todo = state.todos.find((t) => t.id === id);
-	if (!todo) return err(`todo #${id} 不存在。`);
-	if (todo.status !== "pending") return err(`todo #${id} 状态是 ${todo.status},只有 pending 可以开始。`);
-	const inProgress = state.todos.filter((t) => t.status === "in_progress");
-	if (inProgress.length > 0) {
-		return err(
-			`todo #${inProgress[0].id} 还在做——一次只做一步:` +
-				"先把它做完或作废,再开始下一步。",
-		);
-	}
-	todo.status = "in_progress";
+	const result = applyTodoMutation(state.todos, "start", { id });
+	if (result.op.kind === "error") return err(result.op.message);
+	state.todos = result.todos;
 	return ok;
 }
 
 export function completeTodo(state: LoopState, id: number): RuleResult {
-	const todo = state.todos.find((t) => t.id === id);
-	if (!todo) return err(`todo #${id} 不存在。`);
-	if (todo.status !== "in_progress") return err(`todo #${id} 不在进行中(状态 ${todo.status})。`);
-	todo.status = "completed";
-	todo.completedAt = new Date().toISOString();
+	const result = applyTodoMutation(state.todos, "complete", { id, now: new Date().toISOString() });
+	if (result.op.kind === "error") return err(result.op.message);
+	state.todos = result.todos;
 	return ok;
 }
 
 export function voidTodo(state: LoopState, id: number, reason: string): RuleResult {
-	const todo = state.todos.find((t) => t.id === id);
-	if (!todo) return err(`todo #${id} 不存在。`);
-	if (todo.status === "completed") return err("已经做完的步骤不能作废——如果后来发现有问题,应该追加一个返工步骤。");
-	if (!reason.trim()) return err("作废必须写原因,留在记录里。");
-	todo.status = "voided";
-	todo.voidReason = reason;
+	const result = applyTodoMutation(state.todos, "void", { id, why: reason });
+	if (result.op.kind === "error") return err(result.op.message);
+	state.todos = result.todos;
 	return ok;
 }
 

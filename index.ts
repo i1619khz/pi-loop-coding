@@ -129,7 +129,20 @@ export default function loopCoding(pi: ExtensionAPI) {
 			verifyCommand: Type.Optional(Type.Array(Type.String(), { description: "验证命令数组,如 [\"npm\",\"test\"](activate_goal)" })),
 			what: Type.Optional(Type.String({ description: "修订内容描述(amend_criteria)" })),
 			why: Type.Optional(Type.String({ description: "原因——作废和修改验收标准时必填,不许悄悄改" })),
-			todos: Type.Optional(Type.Array(Type.String(), { description: "步骤文本列表(add_todos)" })),
+			todos: Type.Optional(
+				Type.Array(
+					Type.Union([
+						Type.String(),
+						Type.Object({
+							text: Type.String({ description: "步骤文本" }),
+							activeForm: Type.Optional(Type.String({ description: "进行时展示语,如「正在写测试」" })),
+							description: Type.Optional(Type.String({ description: "详细说明" })),
+							blockedBy: Type.Optional(Type.Array(Type.Number(), { description: "前置步骤 id——它们完成前本步骤不能开始。不能引用同批次的步骤" })),
+						}),
+					]),
+					{ description: "步骤列表(add_todos):简单步骤直接写字符串,需要前置依赖或进行时展示语的用对象" },
+				),
+			),
 			rework: Type.Optional(Type.Boolean({ description: "是否返工追加项(add_todos)" })),
 			id: Type.Optional(Type.Number({ description: "todo id(start/complete/void)" })),
 		}),
@@ -179,7 +192,10 @@ export default function loopCoding(pi: ExtensionAPI) {
 				}
 				case "add_todos": {
 					if (!params.todos?.length) return fail("add_todos 需要 todos 数组。");
-					const r = addTodos(state, params.todos.map((text) => ({ text, rework: params.rework })));
+					const items = params.todos.map((entry) =>
+						typeof entry === "string" ? { text: entry, rework: params.rework } : { ...entry, rework: params.rework },
+					);
+					const r = addTodos(state, items);
 					if (!r.ok) return fail(r.error);
 					return done(`📝 已追加 ${params.todos.length} 个步骤${params.rework ? "(返工)" : ""}。start_todo 开始第一个。`);
 				}

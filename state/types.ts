@@ -73,6 +73,11 @@ export interface Todo {
 	rework: boolean;
 	/** Mandatory when status === "voided" — explicitness in the ledger. */
 	voidReason?: string;
+	/** Ids of todos that must be completed before this one may start. */
+	blockedBy?: number[];
+	/** Present-continuous label shown while in_progress (from rpiv-todo). */
+	activeForm?: string;
+	description?: string;
 	createdAt: string;
 	completedAt?: string;
 }
