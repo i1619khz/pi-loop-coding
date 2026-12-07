@@ -57,6 +57,7 @@ test("a goal with only human criteria can close — no machine evidence required
 	]);
 	store.addTodos(state, [{ text: "干活" }]);
 	store.startTodo(state, 1);
+	store.registerAction(state);
 	store.completeTodo(state, 1);
 	const report = store.reconcileGoal(state, { humanConfirmed: [1, 2, 3] });
 	assert.equal(report.canClose, true, `expected closeable, blockers: ${JSON.stringify(report.blockers)}`);
@@ -72,6 +73,7 @@ test("a goal with only review criteria can close once the review passes", () => 
 	]);
 	store.addTodos(state, [{ text: "干活" }]);
 	store.startTodo(state, 1);
+	store.registerAction(state);
 	store.completeTodo(state, 1);
 	state.review = {
 		goalId: 1,
@@ -263,6 +265,7 @@ test("blocked todo cannot start — the dependency graph bites", () => {
 	if (!r.ok) assert.match(r.error, /prerequisite/);
 	// after completing #1, #2 may start
 	store.startTodo(state, 1);
+	store.registerAction(state);
 	store.completeTodo(state, 1);
 	const r2 = store.startTodo(state, 2);
 	assert.equal(r2.ok, true);
@@ -379,4 +382,46 @@ test("write gate — no goal blocks, quick mode exempts, step-less goal blocks",
 	assert.ok(decideWriteGate(st, false)?.includes("no steps"), "active but step-less → blocked");
 	st.todos.push({ id: 1, goalId: 1, text: "step", status: "pending", createdAt: "", blockedBy: [], rework: false } as never);
 	assert.equal(decideWriteGate(st, false), null, "goal + steps → writes flow");
+});
+
+test("a backfilled start cannot complete — the step must do something", () => {
+	const state = freshState();
+	activeGoalWith(state, [
+		{ n: 1, kind: "machine", text: "a" },
+		{ n: 2, kind: "machine", text: "b" },
+		{ n: 3, kind: "machine", text: "c" },
+	]);
+	store.addTodos(state, [{ text: "干活" }]);
+	store.startTodo(state, 1);
+	const r = store.completeTodo(state, 1);
+	assert.equal(r.ok, false);
+	assert.match(r.ok ? "" : r.error, /hasn't done anything/);
+});
+
+test("a step that did work completes", () => {
+	const state = freshState();
+	activeGoalWith(state, [
+		{ n: 1, kind: "machine", text: "a" },
+		{ n: 2, kind: "machine", text: "b" },
+		{ n: 3, kind: "machine", text: "c" },
+	]);
+	store.addTodos(state, [{ text: "干活" }]);
+	store.startTodo(state, 1);
+	store.registerAction(state);
+	const r = store.completeTodo(state, 1);
+	assert.ok(r.ok);
+	assert.equal(state.todos[0].status, "completed");
+});
+
+test("old todos without a start marker still complete", () => {
+	const state = freshState();
+	activeGoalWith(state, [
+		{ n: 1, kind: "machine", text: "a" },
+		{ n: 2, kind: "machine", text: "b" },
+		{ n: 3, kind: "machine", text: "c" },
+	]);
+	store.addTodos(state, [{ text: "干活" }]);
+	state.todos[0].status = "in_progress";
+	const r = store.completeTodo(state, 1);
+	assert.ok(r.ok, "old data predates the marker — don't lock it out");
 });

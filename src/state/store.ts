@@ -300,6 +300,8 @@ export function startTodo(state: LoopState, id: number): RuleResult {
 	const result = applyTodoMutation(state.todos, "start", { id });
 	if (result.op.kind === "error") return err(result.op.message);
 	state.todos = result.todos;
+	const todo = state.todos.find((t) => t.id === id);
+	if (todo) todo.startedActionSeq = state.actionSeq;
 	return ok;
 }
 
@@ -322,6 +324,14 @@ function acceptanceVerdictGate(state: LoopState, id: number, by: VerdictBy): Rul
 export function completeTodo(state: LoopState, id: number, by: VerdictBy = "model"): RuleResult {
 	const gate = acceptanceVerdictGate(state, id, by);
 	if (!gate.ok) return gate;
+	// A start followed by nothing is a backfilled record, not a step that ran.
+	// The work must happen between start_todo and complete_todo.
+	const todo = state.todos.find((t) => t.id === id);
+	if (todo?.startedActionSeq !== undefined && state.actionSeq <= todo.startedActionSeq) {
+		return err(
+			`step #${id} hasn't done anything since it was started — start_todo, do the work, then complete_todo. Don't backfill the start after the work is done.`,
+		);
+	}
 	const result = applyTodoMutation(state.todos, "complete", { id, now: new Date().toISOString() });
 	if (result.op.kind === "error") return err(result.op.message);
 	state.todos = result.todos;
@@ -475,6 +485,11 @@ export function recordEvidence(
 /** Register a mutation (edit/write) — invalidates all prior evidence implicitly. */
 export function registerMutation(state: LoopState): void {
 	state.mutationSeq++;
+}
+
+/** Every tool result that isn't the loop tool itself counts as an action. */
+export function registerAction(state: LoopState): void {
+	state.actionSeq++;
 }
 
 // ---------------------------------------------------------------------------

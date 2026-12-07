@@ -98,6 +98,8 @@ export interface Todo {
 	activeForm?: string;
 	description?: string;
 	createdAt: string;
+	/** actionSeq when this step was started — a backfilled start can't complete. */
+	startedActionSeq?: number;
 	completedAt?: string;
 }
 
@@ -152,6 +154,8 @@ export type Phase =
 export interface LoopState {
 	/** Monotonic counter — incremented on every edit/write tool call. */
 	mutationSeq: number;
+	/** Monotonic counter — incremented on every non-loop tool result. */
+	actionSeq: number;
 	phase: Phase;
 	/** The development goal — at most one open at a time (single active goal rule). */
 	goal?: Goal;
@@ -171,6 +175,7 @@ export interface LoopState {
 
 export const EMPTY_STATE: LoopState = {
 	mutationSeq: 0,
+	actionSeq: 0,
 	phase: "intake",
 	todos: [],
 	evidence: [],

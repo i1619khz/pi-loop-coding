@@ -55,6 +55,7 @@ function isTodo(v: unknown): boolean {
 		isInt(t.goalId) &&
 		optional(t.origin, (x) => x === "development" || x === "acceptance") &&
 		isString(t.text) &&
+		optional(t.startedActionSeq, isInt) &&
 		TODO_STATUSES.has(t.status as string) &&
 		typeof t.rework === "boolean" &&
 		isString(t.createdAt)
@@ -84,6 +85,7 @@ export function isLoopState(v: unknown): v is LoopState {
 		PHASES.has(s.phase as string) &&
 		optional(s.goal, isGoal) &&
 		optional(s.acceptance, isGoal) &&
+		optional(s.actionSeq, isInt) &&
 		Array.isArray(s.todos) &&
 		(s.todos as unknown[]).every(isTodo) &&
 		Array.isArray(s.evidence) &&
@@ -117,6 +119,7 @@ function inferOrigin(t: Todo, s: LoopState): TodoOrigin {
 function copyState(s: LoopState): LoopState {
 	return {
 		...s,
+		actionSeq: s.actionSeq ?? 0,
 		goal: s.goal ? copyGoal(s.goal, "development") : undefined,
 		acceptance: s.acceptance ? copyGoal(s.acceptance, "acceptance") : undefined,
 		todos: s.todos.map((t) => ({ ...t, origin: inferOrigin(t, s) })),

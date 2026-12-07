@@ -21,7 +21,7 @@ import { registerCommitTool } from "./tool-commit.ts";
 import { registerPromptSections } from "./prompt-sections.ts";
 import { registerGates } from "./gates.ts";
 import { registerCompactGuard } from "./compact-guard.ts";
-import { applyUserVerdict, closeAcceptanceGoal, decideWriteGate, parseUserVerdictCommand, registerMutation, resolveVerdictTargets } from "./state/store.ts";
+import { applyUserVerdict, closeAcceptanceGoal, decideWriteGate, parseUserVerdictCommand, registerAction, registerMutation, resolveVerdictTargets } from "./state/store.ts";
 import { projectToFile } from "./persist/projection.ts";
 import { intentRendererResolver, registerIntentWrappedTools } from "./intent/wrap.ts";
 import { loopToolRendererResolver } from "./render/loop-render.ts";
@@ -131,6 +131,8 @@ export default function loopCoding(pi: ExtensionAPI) {
 	// tool_result (post-execution) with no error. A blocked or failed edit
 	// must not invalidate evidence; a successful one must never escape.
 	pi.on("tool_result", async (event) => {
+		// The loop tool manages the process; everything else is actual work.
+		if (event.toolName !== "loop") registerAction(rt.state);
 		if ((event.toolName === "edit" || event.toolName === "write") && !event.isError) {
 			registerMutation(rt.state);
 			rt.persist();
