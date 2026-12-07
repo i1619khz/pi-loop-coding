@@ -9,6 +9,7 @@
 import {
 	type Criterion,
 	type Goal,
+	type GoalKind,
 	type LoopState,
 	type Todo,
 	type VerifyEvidence,
@@ -30,6 +31,7 @@ export function createGoal(
 	state: LoopState,
 	title: string,
 	requirement: string,
+	kind: GoalKind = "development",
 ): { state: LoopState; goal: Goal } | { error: string } {
 	const existing = state.goal;
 	if (existing && (existing.status === "draft" || existing.status === "active")) {
@@ -41,6 +43,7 @@ export function createGoal(
 	}
 	const goal: Goal = {
 		id: state.nextGoalId,
+		kind,
 		title,
 		requirement,
 		criteria: [],

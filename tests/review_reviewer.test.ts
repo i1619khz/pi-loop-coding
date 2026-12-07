@@ -5,7 +5,7 @@ import type { Goal } from "../src/state/types.ts";
 
 function fakeGoal(overrides: Partial<Goal> = {}): Goal {
 	return {
-		id: 1, title: "t", requirement: "r",
+		id: 1, kind: "development", title: "t", requirement: "r",
 		criteria: [{ n: 3, kind: "review", text: "说人话" }],
 		criteriaFrozen: true, amendments: [], status: "active", createdAt: "",
 		...overrides,

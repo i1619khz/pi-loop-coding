@@ -35,6 +35,7 @@ function isGoal(v: unknown): boolean {
 	const g = v as Record<string, unknown>;
 	return (
 		isInt(g.id) &&
+		optional(g.kind, (x) => x === "development" || x === "acceptance") &&
 		isString(g.title) &&
 		isString(g.requirement) &&
 		Array.isArray(g.criteria) &&
@@ -96,7 +97,13 @@ function copyState(s: LoopState): LoopState {
 	return {
 		...s,
 		goal: s.goal
-			? { ...s.goal, criteria: s.goal.criteria.map((c) => ({ ...c })), amendments: [...s.goal.amendments] }
+			? {
+					...s.goal,
+					// Old sessions predate the kind field — they were all development work.
+					kind: s.goal.kind === "acceptance" ? "acceptance" : "development",
+					criteria: s.goal.criteria.map((c) => ({ ...c })),
+					amendments: [...s.goal.amendments],
+				}
 			: undefined,
 		todos: s.todos.map((t) => ({ ...t })),
 		evidence: s.evidence.map((e) => ({ ...e, command: [...e.command] })),

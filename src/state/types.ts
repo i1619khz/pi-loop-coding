@@ -37,8 +37,16 @@ export interface CriterionAmendment {
 
 export type GoalStatus = "draft" | "active" | "completed" | "abandoned";
 
+/**
+ * Two kinds of goal, two owners. A development goal is closed by the model
+ * on code evidence. An acceptance goal is closed by the user, one verdict
+ * at a time — its todos are things only a person can try.
+ */
+export type GoalKind = "development" | "acceptance";
+
 export interface Goal {
 	id: number;
+	kind: GoalKind;
 	title: string;
 	/** Restated requirement — what the user actually asked, in their words. */
 	requirement: string;

@@ -346,7 +346,7 @@ test("branch mode commit hint fires only when branch-mode active and tree dirty"
 	const s = () => {
 		const st = freshState();
 		st.goal = {
-			id: 1, title: "t", requirement: "r", criteria: [], criteriaFrozen: true, amendments: [],
+			id: 1, kind: "development", title: "t", requirement: "r", criteria: [], criteriaFrozen: true, amendments: [],
 			status: "active", createdAt: "", branchMode: true, branchName: "loop/1-t", baseBranch: "main",
 		};
 		return st;
@@ -368,7 +368,7 @@ test("write gate — no goal blocks, quick mode exempts, step-less goal blocks",
 	assert.equal(decideWriteGate(bare, true), null, "quick mode is the user's exemption");
 	const st = freshState();
 	st.goal = {
-		id: 1, title: "t", requirement: "r", criteria: [], criteriaFrozen: true, amendments: [],
+		id: 1, kind: "development", title: "t", requirement: "r", criteria: [], criteriaFrozen: true, amendments: [],
 		status: "active", createdAt: "",
 	};
 	assert.ok(decideWriteGate(st, false)?.includes("no steps"), "active but step-less → blocked");

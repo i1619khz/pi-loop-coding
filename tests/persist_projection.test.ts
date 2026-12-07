@@ -10,6 +10,7 @@ function freshState(): LoopState {
 function fakeGoal(overrides: Partial<Goal> = {}): Goal {
 	return {
 		id: 1,
+		kind: "development",
 		title: "修复收工提示习惯化",
 		requirement: "同一文本重复出现会变成噪音,需要不重复、再触发必升级。",
 		criteria: [

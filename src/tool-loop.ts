@@ -72,6 +72,12 @@ export function registerLoopTool(rt: Runtime) {
 			),
 			title: Type.Optional(Type.String({ description: "goal title (create_goal)" })),
 			requirement: Type.Optional(Type.String({ description: "restated requirement: what the user actually wants, in the user's own words (create_goal)" })),
+			kind: Type.Optional(
+				Type.Union([Type.Literal("development"), Type.Literal("acceptance")], {
+					description:
+						"goal kind (create_goal): development = the model closes it on code evidence; acceptance = the user tries each todo and gives the verdict",
+				}),
+			),
 			criteria: Type.Optional(Type.Array(CriterionSchema, { description: "3-7 acceptance criteria, each with a kind label (activate_goal/amend_criteria)" })),
 			verifyCommand: Type.Optional(Type.Array(Type.String(), { description: "verify command as argv array, e.g. [\"npm\",\"test\"] (activate_goal)" })),
 			branchMode: Type.Optional(Type.Boolean({ description: "branch mode: one goal one branch, review is PR-scoped. DEFAULT ON — pass false only for light work or non-git directories (activate_goal)" })),
@@ -116,7 +122,7 @@ export function registerLoopTool(rt: Runtime) {
 						["requirement", params.requirement],
 					]);
 					if (goalLint.length > 0) return fail(composeInputRefusal(goalLint));
-					const r = createGoal(state, params.title, params.requirement);
+					const r = createGoal(state, params.title, params.requirement, params.kind === "acceptance" ? "acceptance" : "development");
 					if ("error" in r) return fail(r.error);
 					return done(`📋 goal draft #${r.goal.id} created: "${r.goal.title}"\nNext: recon/ask if needed, then activate_goal to freeze acceptance criteria.`);
 				}
