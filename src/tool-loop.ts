@@ -75,6 +75,17 @@ export function registerLoopTool(rt: Runtime) {
 			),
 			title: Type.Optional(Type.String({ description: "goal title (create_goal)" })),
 			requirement: Type.Optional(Type.String({ description: "restated requirement: what the user actually wants, in the user's own words (create_goal)" })),
+			understood: Type.Optional(
+				Type.String({
+					description:
+						"your restatement of what the user wants, shown to the user for confirmation before the goal exists (create_goal)",
+				}),
+			),
+			notDoing: Type.Optional(
+				Type.String({
+					description: "what this goal explicitly does NOT do — the scope fence the user can veto (create_goal)",
+				}),
+			),
 			kind: Type.Optional(
 				Type.Union([Type.Literal("development"), Type.Literal("acceptance")], {
 					description:
@@ -131,11 +142,30 @@ export function registerLoopTool(rt: Runtime) {
 			switch (params.action) {
 				case "create_goal": {
 					if (!params.title || !params.requirement) return fail("create_goal needs title and requirement (the restated requirement).");
+					if (!params.understood || !params.notDoing) {
+						return fail(
+							"create_goal needs understood (what the user wants, in your words) and notDoing (what this goal won't do) — the user confirms both before the goal exists.",
+						);
+					}
 					const goalLint = scanJargonFields([
 						["title", params.title],
 						["requirement", params.requirement],
+						["understood", params.understood],
+						["notDoing", params.notDoing],
 					]);
 					if (goalLint.length > 0) return fail(composeInputRefusal(goalLint));
+					// The user confirms the restatement before anything is created.
+					// A model that can't say what it understood in plain words isn't
+					// ready to start.
+					if (ctx.hasUI) {
+						const confirmed = await ctx.ui.confirm(
+							"确认需求",
+							`我理解你要的是:\n${params.understood}\n\n这次不做:\n${params.notDoing}`,
+						);
+						if (!confirmed) {
+							return fail("user said the understanding is off — ask what's wrong, then create_goal again with the corrected understood/notDoing.");
+						}
+					}
 					const kind = params.kind === "acceptance" ? "acceptance" : "development";
 					if (kind === "acceptance") {
 						// The acceptance goal is born with its trial list: a goal whose
@@ -154,7 +184,8 @@ export function registerLoopTool(rt: Runtime) {
 						if (!add.ok) return fail(add.error);
 						return done(`🧪 acceptance goal #${r.goal.id} created with ${items.length} item(s). The user closes each with /loop pass or /loop fail.`);
 					}
-					return done(`📋 goal draft #${r.goal.id} created: "${r.goal.title}"\nNext: recon/ask if needed, then activate_goal to freeze acceptance criteria.`);
+					const confirmedNote = ctx.hasUI ? "" : "\n(not confirmed — no interactive UI; tell the user what you understood and what you're not doing)";
+					return done(`📋 goal draft #${r.goal.id} created: "${r.goal.title}"${confirmedNote}\nNext: recon/ask if needed, then activate_goal to freeze acceptance criteria.`);
 				}
 				case "activate_goal": {
 					// Check everything BEFORE any side effect. A refused activation
