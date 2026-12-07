@@ -7,19 +7,21 @@
 
 ## 状态
 
-✅ 可用阶段:goal/todo 全流程、分支模式、工作日志账本、commit 工具、界面渲染、说话闸均已落地。设计共识见 `docs/design/`,按编号阅读。
+✅ 可用阶段:goal/todo 全流程、分支模式、写入门禁、工作日志账本、commit 工具、界面渲染、说话检查均已落地。设计共识见 `docs/design/`,按编号阅读。
 
 **机制清单**:
-- loop 工具注册(12 action)、goal/todo 数据模型、分支感知状态重建;
+- loop 工具注册(14 action)、goal/todo 数据模型、分支感知状态重建;
+- 写入门禁:没有 active goal 或 goal 没有步骤时,edit/write/commit 被拒绝(用户的 /loop quick 例外);
 - 意图声明:`i` 参数 schema 强制必填,模型自动以中文「动作:细节」格式填写;
 - mutationSeq 证据失效:edit/write 的 tool_result(非 tool_call)递增;
-- settle 关卡:agent_before_settle 阻止未平账收工(最多催 2 次逃生舱);
+- 关门关卡:验收标准不全不许关闭目标——机器标准要新鲜的绿色证据,人工标准要用户确认;
+- 说话检查:agent_before_settle 扫到黑话就退回重说,同一处最多两次;
 - .loop-coding/todo/ 按日投影、widget 账本可见。
 
 ## 运行
 
 ```bash
-pi -e ./index.ts          # 在本仓库目录直接加载测试
+pi -e ./src/index.ts      # 在本仓库目录直接加载测试
 # 或拷到 ~/.pi/agent/extensions/ 全局生效
 ```
 
@@ -33,6 +35,8 @@ pi -e ./index.ts          # 在本仓库目录直接加载测试
 | [03-todo-persistence](docs/design/03-todo-persistence.md) | .loop-coding/todo/ 按日持久化:投影非权威;跨会话 episodic memory | ✅ 已确认方向 |
 | [04-goal-hierarchy](docs/design/04-goal-hierarchy.md) | goal 层级:任务卡激活态;单活跃;关闭靠对账;孤儿 todo 禁止 | ✅ 已确认方向 |
 | [05-acceptance-criteria](docs/design/05-acceptance-criteria.md) | 验收标准:验证方式标签强制(machine/review/human);冻结与修订协议 | ✅ 已确认方向 |
+| [06-harvest-map](docs/design/06-harvest-map.md) | 抄写边界:抄机器,写政策 | ✅ 已定稿 |
+| [07-e2e-findings](docs/design/07-e2e-findings.md) | 首轮端到端实测发现 | ✅ 已记录 |
 
 ## 待讨论议题(按优先级)
 
@@ -66,4 +70,4 @@ pi -e ./index.ts          # 在本仓库目录直接加载测试
 
 ## commit 工具
 
-提交代码不再需要写 shell 脚本拼字符串:`commit` 工具的 `message` 参数原样传给 git,不经过 shell、不写临时文件——多行、引号、井号、中文怎么写都坏不了。可选 `files` 指定提交范围,省略则提交全部改动。纪律:工具只在显式调用时动手,绝不自动提交。
+提交代码不再需要手写消息:`commit` 工具只收结构化参数(type、scope、subject、bullets),格式由工具组装,scope 必须是项目里真实存在的文件或目录名。消息作为 argv 直接传给 git,不经过 shell、不写临时文件——多行、引号、井号、中文都坏不了。可选 `files` 指定提交范围,省略则提交全部改动。纪律:工具只在显式调用时动手,绝不自动提交。

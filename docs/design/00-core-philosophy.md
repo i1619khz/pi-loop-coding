@@ -129,10 +129,10 @@ ai 味"——比如"漂移"在中文语境里就该叫"偏离"。
 ```
 外层:状态机(骨架)——质量门禁,机制强制
   intake → explore → plan → implement ⇄ verify → review → done
-  · 阶段门禁:edit/write 在 explore/plan/verify/review 阶段被 block
+  · 写入门禁:没有 active goal 或 goal 没有步骤时,edit/write/commit 被拒绝(用户的 /loop quick 例外)
   · 证据时效:验证证据随代码变更自动失效(mutationSeq)
   · 独立审查:fresh-context 子进程,防确认偏误
-  · 完成关卡:证据链不全不许收工(有防死循环上限)
+  · 关门关卡:验收标准不全不许关闭目标——机器标准要新鲜的绿色证据,人工标准要用户确认
 
 内层:step ledger(肌肉)——方向与透明度
   · plan 的可执行产物,implement 逐项消费
