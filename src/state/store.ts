@@ -63,12 +63,12 @@ export function createGoal(
  * - every criterion carries a verification-method tag (enforced by type);
  * - machine criteria need a verify command resolved.
  */
-export function activateGoal(
-	state: LoopState,
-	criteria: Criterion[],
-	verifyCommand?: string[],
-	branchOpts?: { branchMode?: boolean; branchName?: string; baseBranch?: string },
-): RuleResult {
+/**
+ * Everything activation can refuse, checked before anything is changed.
+ * The tool layer runs this FIRST so a refused activation leaves no branch
+ * behind and no goal frozen into a state it can't be activated from.
+ */
+export function validateActivation(state: LoopState, criteria: Criterion[], verifyCommand?: string[]): RuleResult {
 	const goal = state.goal;
 	if (!goal || goal.status !== "draft") return err("no draft goal to activate.");
 	if (criteria.length < 3) return err(`only ${criteria.length} criteria — fewer than 3 usually means the requirement isn't clear yet; go back and confirm with the user.`);
@@ -77,6 +77,18 @@ export function activateGoal(
 	if (criteria.some((c) => c.kind === "machine") && !verifyCommand?.length) {
 		return err("[machine] criteria exist but no verify command was given — machine-verifiable criteria need a runnable command.");
 	}
+	return ok;
+}
+
+export function activateGoal(
+	state: LoopState,
+	criteria: Criterion[],
+	verifyCommand?: string[],
+	branchOpts?: { branchMode?: boolean; branchName?: string; baseBranch?: string },
+): RuleResult {
+	const check = validateActivation(state, criteria, verifyCommand);
+	if (!check.ok) return check;
+	const goal = state.goal!;
 	const now = new Date().toISOString();
 	state.goal = {
 		...goal,

@@ -24,6 +24,7 @@ import {
 	startTodo,
 	voidTodo,
 	branchModeCommitHint,
+	validateActivation,
 } from "./state/store.ts";
 import type { Criterion } from "./state/types.ts";
 import { projectToFile } from "./persist/projection.ts";
@@ -120,6 +121,22 @@ export function registerLoopTool(rt: Runtime) {
 					return done(`📋 goal draft #${r.goal.id} created: "${r.goal.title}"\nNext: recon/ask if needed, then activate_goal to freeze acceptance criteria.`);
 				}
 				case "activate_goal": {
+					// Check everything BEFORE any side effect. A refused activation
+					// used to leave a branch behind and a goal already frozen into
+					// active — no longer activatable, no steps attached.
+					const criteria = (params.criteria ?? []) as Criterion[];
+					const precheck = validateActivation(state, criteria, params.verifyCommand);
+					if (!precheck.ok) return fail(precheck.error);
+					const critLint = scanJargonFields(criteria.map((c) => [`criterion ${c.n}`, c.text] as [string, string]));
+					if (critLint.length > 0) return fail(composeInputRefusal(critLint));
+					if (!params.todos?.length) {
+						return fail("activation needs the first batch of steps — pass todos with activate_goal (more can be added later with add_todos). A goal without a plan isn't a plan.");
+					}
+					const todoLintA = scanJargonFields(
+						params.todos.map((entry, i) => [`todo ${i + 1}`, typeof entry === "string" ? entry : entry.text] as [string, string]),
+					);
+					if (todoLintA.length > 0) return fail(composeInputRefusal(todoLintA));
+
 					// Branch mode is ON BY DEFAULT — user ruling: the whole point of
 					// solidifying habits into process is that memory can't drop them.
 					// Create the goal's branch BEFORE freezing — the branch is part of
@@ -144,23 +161,8 @@ export function registerLoopTool(rt: Runtime) {
 							branchOpts = { branchMode: true, branchName, baseBranch: st.branch ?? "main" };
 						}
 					}
-					const critLint = scanJargonFields((params.criteria ?? []).map((c) => [`criterion ${c.n}`, c.text] as [string, string]));
-					if (critLint.length > 0) return fail(composeInputRefusal(critLint));
-					const r = activateGoal(state, (params.criteria ?? []) as Criterion[], params.verifyCommand, branchOpts);
+					const r = activateGoal(state, criteria, params.verifyCommand, branchOpts);
 					if (!r.ok) return fail(r.error);
-					// Activation must carry the first batch of steps — user ruling:
-					// a task starts with goal+branch+todos, not with goal alone. The
-					// write gate would catch a step-less goal anyway, but failing
-					// HERE is one round-trip cheaper and the plan is part of the
-					// frozen contract, not an afterthought. More steps can always
-					// be added later with add_todos.
-					if (!params.todos?.length) {
-						return fail("activation needs the first batch of steps — pass todos with activate_goal (more can be added later with add_todos). A goal without a plan isn't a plan.");
-					}
-					const todoLintA = scanJargonFields(
-						params.todos.map((entry, i) => [`todo ${i + 1}`, typeof entry === "string" ? entry : entry.text] as [string, string]),
-					);
-					if (todoLintA.length > 0) return fail(composeInputRefusal(todoLintA));
 					const addR = addTodos(state, params.todos.map((entry) => (typeof entry === "string" ? { text: entry } : { ...entry })));
 					if (!addR.ok) return fail(addR.error);
 					const branchLine = branchOpts
