@@ -33,6 +33,34 @@ export function createGoal(
 	requirement: string,
 	kind: GoalKind = "development",
 ): { state: LoopState; goal: Goal } | { error: string } {
+	// Acceptance goals live in their own slot and are born active: their
+	// acceptance criteria are the todo list, not a frozen set of standards.
+	if (kind === "acceptance") {
+		const existing = state.acceptance;
+		if (existing && (existing.status === "draft" || existing.status === "active")) {
+			return {
+				error:
+					`there is already an open acceptance goal (#${existing.id} "${existing.title}", status ${existing.status}). ` +
+					"finish it before starting a new one.",
+			};
+		}
+		const now = new Date().toISOString();
+		const goal: Goal = {
+			id: state.nextGoalId,
+			kind: "acceptance",
+			title,
+			requirement,
+			criteria: [],
+			criteriaFrozen: true,
+			amendments: [],
+			status: "active",
+			createdAt: now,
+			activatedAt: now,
+		};
+		state.acceptance = goal;
+		state.nextGoalId = goal.id + 1;
+		return { state, goal };
+	}
 	const existing = state.goal;
 	if (existing && (existing.status === "draft" || existing.status === "active")) {
 		return {
@@ -68,21 +96,13 @@ export function createGoal(
 export function ensureAcceptanceGoal(state: LoopState): Goal {
 	const existing = state.acceptance;
 	if (existing && existing.status === "active") return existing;
-	const now = new Date().toISOString();
-	const goal: Goal = {
-		id: state.nextGoalId++,
-		kind: "acceptance",
-		title: "待验收",
-		requirement: "用户逐条试用开发交付的验收项",
-		criteria: [],
-		criteriaFrozen: true,
-		amendments: [],
-		status: "active",
-		createdAt: now,
-		activatedAt: now,
-	};
-	state.acceptance = goal;
-	return goal;
+	const r = createGoal(state, "待验收", "用户逐条试用开发交付的验收项", "acceptance");
+	if ("error" in r) {
+		// The caller closes the development goal first, so an open acceptance
+		// goal here is a programming error, not a user-facing refusal.
+		throw new Error(r.error);
+	}
+	return r.goal;
 }
 
 /** Pure check for the trial list — run before closing, so a bad list never strands a closed goal. */
@@ -122,6 +142,9 @@ export function handOffAcceptance(state: LoopState, items: string[]): RuleResult
 export function validateActivation(state: LoopState, criteria: Criterion[], verifyCommand?: string[]): RuleResult {
 	const goal = state.goal;
 	if (!goal || goal.status !== "draft") return err("no draft goal to activate.");
+	// Acceptance goals are judged by their todo list, not by frozen criteria —
+	// the 3-7 rule is a development-goal rule.
+	if (goal.kind === "acceptance") return ok;
 	if (criteria.length < 3) return err(`only ${criteria.length} criteria — fewer than 3 usually means the requirement isn't clear yet; go back and confirm with the user.`);
 	if (criteria.length > 7)
 		return err(`${criteria.length} criteria exceeds the 7-criterion cap — this goal is too big; split it into smaller goals and do them one at a time.`);

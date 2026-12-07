@@ -11,6 +11,7 @@ import {
 	activateGoal,
 	addTodos,
 	amendCriteria,
+	addAcceptanceItems,
 	closeAcceptanceGoal,
 	closeGoal,
 	completeTodo,
@@ -133,8 +134,24 @@ export function registerLoopTool(rt: Runtime) {
 						["requirement", params.requirement],
 					]);
 					if (goalLint.length > 0) return fail(composeInputRefusal(goalLint));
-					const r = createGoal(state, params.title, params.requirement, params.kind === "acceptance" ? "acceptance" : "development");
+					const kind = params.kind === "acceptance" ? "acceptance" : "development";
+					if (kind === "acceptance") {
+						// The acceptance goal is born with its trial list: a goal whose
+						// steps are verdicts is empty without them.
+						if (!params.todos?.length) {
+							return fail("an acceptance goal starts with its trial list — pass todos, each as «动作 → 预期».");
+						}
+						const itemCheck = validateAcceptanceItems(params.todos.map((entry) => (typeof entry === "string" ? entry : entry.text)));
+						if (!itemCheck.ok) return fail(itemCheck.error);
+					}
+					const r = createGoal(state, params.title, params.requirement, kind);
 					if ("error" in r) return fail(r.error);
+					if (kind === "acceptance") {
+						const items = (params.todos ?? []).map((entry) => (typeof entry === "string" ? entry : entry.text));
+						const add = addAcceptanceItems(state, items);
+						if (!add.ok) return fail(add.error);
+						return done(`🧪 acceptance goal #${r.goal.id} created with ${items.length} item(s). The user closes each with /loop pass or /loop fail.`);
+					}
 					return done(`📋 goal draft #${r.goal.id} created: "${r.goal.title}"\nNext: recon/ask if needed, then activate_goal to freeze acceptance criteria.`);
 				}
 				case "activate_goal": {

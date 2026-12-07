@@ -96,3 +96,38 @@ test("real assembly: a development close without acceptance items is refused", a
 	const refused = await loop.execute("id", { action: "close_goal" }, undefined, undefined, { cwd: process.cwd() });
 	assert.match(String(refused.content?.[0]?.text), /trial list|动作 → 预期/, "close refused without acceptance items");
 });
+
+test("real assembly: an acceptance goal needs its trial list", async () => {
+	const tools = boot();
+	const loop = tools.find((t) => t.name === "loop");
+	assert.ok(loop, "loop tool registered");
+
+	const refused = await loop.execute(
+		"id",
+		{ action: "create_goal", kind: "acceptance", title: "验收", requirement: "用户逐条试用" },
+		undefined,
+		undefined,
+		{ cwd: process.cwd() },
+	);
+	assert.match(String(refused.content?.[0]?.text), /trial list/, "refused without items");
+
+	const created = await loop.execute(
+		"id",
+		{
+			action: "create_goal",
+			kind: "acceptance",
+			title: "验收",
+			requirement: "用户逐条试用",
+			todos: ["没目标时改文件 → 看到拒绝提示"],
+		},
+		undefined,
+		undefined,
+		{ cwd: process.cwd() },
+	);
+	assert.match(String(created.content?.[0]?.text), /acceptance goal #\d+ created/, "created with items");
+
+	const status = await loop.execute("id", { action: "get_status" }, undefined, undefined, { cwd: process.cwd() });
+	const text = String(status.content?.[0]?.text);
+	assert.match(text, /acceptance goal/, "status shows the acceptance goal");
+	assert.match(text, /没目标时改文件/, "status shows the item");
+});

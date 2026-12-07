@@ -27,6 +27,23 @@ test("goal kind defaults to development", () => {
 	assert.equal(state.goal?.kind, "development");
 });
 
+test("an acceptance goal is born active without 3-7 criteria", () => {
+	const state = freshState();
+	const r = store.createGoal(state, "验收", "用户逐条试用", "acceptance");
+	assert.ok(!("error" in r));
+	assert.equal(state.acceptance?.status, "active");
+	assert.equal(state.acceptance?.criteria.length, 0, "no frozen criteria needed");
+	assert.equal(state.goal, undefined, "does not take the development slot");
+});
+
+test("a second acceptance goal is refused while one is open", () => {
+	const state = freshState();
+	store.createGoal(state, "验收1", "r", "acceptance");
+	const second = store.createGoal(state, "验收2", "r", "acceptance");
+	assert.ok("error" in second);
+	assert.equal(state.acceptance?.title, "验收1", "the first one stays");
+});
+
 test("old snapshots without kind still load", () => {
 	const old = {
 		mutationSeq: 0,
