@@ -133,8 +133,9 @@ test("real assembly: an acceptance goal needs its trial list", async () => {
 	assert.match(text, /没目标时改文件/, "status shows the item");
 });
 
-test("real assembly: /loop-judge is registered alongside /loop", () => {
+test("real assembly: standalone loop commands are registered", () => {
 	const { commands } = boot();
-	assert.ok(commands.includes("loop"), "/loop exists");
-	assert.ok(commands.includes("loop-judge"), "/loop-judge exists");
+	for (const name of ["loop", "loop-judge", "loop-pass", "loop-fail", "loop-close", "loop-quick"]) {
+		assert.ok(commands.includes(name), `${name} exists`);
+	}
 });

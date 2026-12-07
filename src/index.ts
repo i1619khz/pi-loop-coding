@@ -135,9 +135,7 @@ export default function loopCoding(pi: ExtensionAPI) {
 	pi.on("session_start", async (_event, ctx) => rt.reconstruct(ctx));
 	pi.on("session_tree", async (_event, ctx) => rt.reconstruct(ctx));
 
-	pi.registerCommand("loop", {
-		description: "Show status · /loop judge · /loop pass <id|50-52|all> · /loop fail <id|50-52|all> <reason> · /loop close · /loop quick",
-		handler: async (args, ctx) => {
+	const loopHandler = async (args: string | undefined, ctx: ExtensionCommandContext): Promise<void> => {
 			// /loop quick — the user's own exemption hatch: small work (a typo,
 			// a one-line tweak) proceeds without goal/branch/todos. Only the
 			// user types it; the model can't self-declare smallness. Toggling
@@ -226,6 +224,38 @@ export default function loopCoding(pi: ExtensionAPI) {
 				return;
 			}
 			ctx.ui.notify(composeLoopStatusText(rt.state), "info");
+	};
+
+	pi.registerCommand("loop", {
+		description: "Show status · /loop judge · /loop pass <id|50-52|all> · /loop fail <id|50-52|all> <reason> · /loop close · /loop quick",
+		handler: loopHandler,
+	});
+
+	pi.registerCommand("loop-pass", {
+		description: "验收通过:/loop-pass <编号|50-52|all>",
+		handler: async (args, ctx) => {
+			await loopHandler(`pass ${args ?? ""}`.trim(), ctx);
+		},
+	});
+
+	pi.registerCommand("loop-fail", {
+		description: "验收打回:/loop-fail <编号|50-52|all> <原因>",
+		handler: async (args, ctx) => {
+			await loopHandler(`fail ${args ?? ""}`.trim(), ctx);
+		},
+	});
+
+	pi.registerCommand("loop-close", {
+		description: "关闭验收目标:所有验收项都要有结论",
+		handler: async (_args, ctx) => {
+			await loopHandler("close", ctx);
+		},
+	});
+
+	pi.registerCommand("loop-quick", {
+		description: "开关 quick 模式:小修小补不需要 goal",
+		handler: async (_args, ctx) => {
+			await loopHandler("quick", ctx);
 		},
 	});
 
