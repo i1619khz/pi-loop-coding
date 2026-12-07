@@ -50,11 +50,17 @@ export function describeLoopCall(args: Record<string, unknown>): string {
 	}
 }
 
-/** First line of the commit message, truncated — the message IS the summary. */
+/**
+ * The commit tool takes structured parts, not a message — the display
+ * assembles the same head the tool will: type(scope): subject. Fields
+ * arrive one at a time while arguments stream, so every part is optional.
+ */
 export function describeCommitCall(args: Record<string, unknown>): string {
-	const msg = typeof args?.message === "string" ? args.message : "";
-	const firstLine = msg.split("\n")[0] ?? "";
-	return `提交:${truncate(firstLine, 60)}`;
+	const type = typeof args?.type === "string" ? args.type : "";
+	const scope = typeof args?.scope === "string" ? args.scope : "";
+	const subject = typeof args?.subject === "string" ? args.subject : "";
+	const head = type && scope ? `${type}(${scope}): ${subject}` : subject;
+	return `提交:${truncate(head, 60)}`;
 }
 
 export function truncate(s: string, max: number): string {

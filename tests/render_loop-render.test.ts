@@ -20,10 +20,12 @@ test("args in label — key argument rides along, nothing else", () => {
 	assert.ok(long.length < 60, `truncated, got len ${long.length}`);
 });
 
-test("commit shows message head — first line only, truncated", () => {
-	assert.equal(describeCommitCall({ message: "fix: 修崩溃\n\n详细身体" }), "提交:fix: 修崩溃");
-	const longMsg = describeCommitCall({ message: "y".repeat(100) });
-	assert.ok(longMsg.length < 70);
+test("commit shows the assembled head — type, scope and subject", () => {
+	assert.equal(describeCommitCall({ type: "fix", scope: "gates", subject: "修崩溃" }), "提交:fix(gates): 修崩溃");
+	// fields stream in one at a time — partial args must not crash or show noise
+	assert.equal(describeCommitCall({ type: "fix" }), "提交:");
+	const long = describeCommitCall({ type: "feat", scope: "loop", subject: "y".repeat(100) });
+	assert.ok(long.length < 70);
 });
 
 test("renderers via chain — resolver claims only loop/commit, passes others through", () => {
