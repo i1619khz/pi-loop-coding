@@ -14,7 +14,9 @@
 - 写入门禁:没有 active goal 或 goal 没有步骤时,edit/write/commit 被拒绝(用户的 /loop quick 例外);
 - 意图声明:`i` 参数 schema 强制必填,模型自动以中文「动作:细节」格式填写;
 - mutationSeq 证据失效:edit/write 的 tool_result(非 tool_call)递增;
-- 关门关卡:验收标准不全不许关闭目标——机器标准要新鲜的绿色证据,人工标准要用户确认;
+- 开发目标由模型创建和关闭,只收机器和审查标准;关门时必须交「动作 → 预期」的验收清单;
+- 验收目标由模型创建、用户逐条判定(/loop pass · /loop fail),和开发目标并存互不阻塞;
+- 关门关卡:开发目标要新鲜的绿色证据,验收目标要每条都有结论;
 - 说话检查:agent_before_settle 扫到黑话就退回重说,同一处最多两次;
 - .loop-coding/todo/ 按日投影、widget 账本可见。
 
@@ -37,6 +39,7 @@ pi -e ./src/index.ts      # 在本仓库目录直接加载测试
 | [05-acceptance-criteria](docs/design/05-acceptance-criteria.md) | 验收标准:验证方式标签强制(machine/review/human);冻结与修订协议 | ✅ 已确认方向 |
 | [06-harvest-map](docs/design/06-harvest-map.md) | 抄写边界:抄机器,写政策 | ✅ 已定稿 |
 | [07-e2e-findings](docs/design/07-e2e-findings.md) | 首轮端到端实测发现 | ✅ 已记录 |
+| [08-development-vs-acceptance](docs/design/08-development-vs-acceptance.md) | 开发目标与验收目标:两个判断,两个关门人 | ✅ 已确认 |
 
 ## 待讨论议题(按优先级)
 
@@ -50,7 +53,7 @@ pi -e ./src/index.ts      # 在本仓库目录直接加载测试
 5. **独立审查的实现形态**:pi 子进程(新鲜上下文,成本一次模型调用)
    vs 主上下文自审 vs 混合;reviewer 输出协议。
 6. **熔断器参数**:失败签名重复几次、打回几次升级人工;auto/strict 分级。
-7. **人工闸门默认严格度**:strict / auto / 按任务规模自适应。
+7. ~~人工闸门默认严格度~~:✅ 已由 08 文档解决——开发目标模型关,验收目标用户逐条关。
 8. **验证命令解析链**:`.pi/loop.json` → 自动探测的顺序与降级路径;
    无测试项目的验收怎么办。
 9. **意图声明的语言检测与格式 enforcement**:见 02 文档末节开放问题。
