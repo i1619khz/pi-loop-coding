@@ -76,3 +76,41 @@ test("fail checklist legend says 打回", () => {
 	const lines = composeJudgeLines(judgeItems(state), 0, new Set(), fakeTheme, 120, "fail");
 	assert.ok(lines.join("\n").includes("空格勾选打回"));
 });
+
+test("pass checklist includes failed items with their reason", () => {
+	const state = stateWithItems();
+	const [a] = judgeItems(state);
+	store.applyUserVerdict(state, a.id, "fail", "没看到");
+	const items = judgeItems(state, "pass");
+	assert.ok(items.some((i) => i.id === a.id && i.failed && i.reason === "没看到"), "failed item is offered for a re-judge");
+});
+
+test("fail checklist skips items already failed", () => {
+	const state = stateWithItems();
+	const [a, b] = judgeItems(state);
+	store.applyUserVerdict(state, a.id, "fail", "没看到");
+	assert.deepEqual(
+		judgeItems(state, "fail").map((i) => i.id),
+		[b.id],
+		"fail mode only offers items that still wait for a verdict",
+	);
+});
+
+test("failed item renders with ❌ and reason", () => {
+	const state = stateWithItems();
+	const [a] = judgeItems(state);
+	store.applyUserVerdict(state, a.id, "fail", "没看到");
+	const text = composeJudgeLines(judgeItems(state, "pass"), 0, new Set(), fakeTheme, 120, "pass").join("\n");
+	assert.ok(text.includes("❌"), "failed marker");
+	assert.ok(text.includes("没看到"), "reason shown");
+});
+
+test("checking a failed item passes it", () => {
+	const state = stateWithItems();
+	const [a] = judgeItems(state);
+	store.applyUserVerdict(state, a.id, "fail", "判错了");
+	const result = applyJudgeSelection(state, [a.id], "pass");
+	assert.deepEqual(result.done, [a.id]);
+	assert.equal(state.todos.find((t) => t.id === a.id)?.status, "completed");
+	assert.equal(state.todos.find((t) => t.id === a.id)?.voidReason, undefined);
+});

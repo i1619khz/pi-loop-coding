@@ -11,17 +11,30 @@ import type { LoopState } from "./state/types.ts";
 export interface JudgeItem {
 	id: number;
 	text: string;
+	/** A failed item can be re-judged as passed; the reason rides along. */
+	failed?: boolean;
+	reason?: string;
 }
 
 export interface JudgeTheme {
 	fg(color: string, text: string): string;
 }
 
-/** The acceptance items still waiting for a verdict, in id order. */
-export function judgeItems(state: LoopState): JudgeItem[] {
+/** The acceptance items the checklist offers, per mode. */
+export function judgeItems(state: LoopState, kind: "pass" | "fail" = "pass"): JudgeItem[] {
 	return state.todos
-		.filter((t) => t.origin === "acceptance" && (t.status === "pending" || t.status === "in_progress"))
-		.map((t) => ({ id: t.id, text: t.text }));
+		.filter((t) => {
+			if (t.origin !== "acceptance") return false;
+			if (t.status === "pending" || t.status === "in_progress") return true;
+			// A failed item can be re-judged as passed — that is how the user
+			// overrules a mistaken fail. Fail mode doesn't re-target failures.
+			return kind === "pass" && t.status === "voided";
+		})
+		.map((t) => ({
+			id: t.id,
+			text: t.text,
+			...(t.status === "voided" ? { failed: true, reason: t.voidReason ?? "" } : {}),
+		}));
 }
 
 /**
@@ -44,7 +57,8 @@ export function composeJudgeLines(
 	items.forEach((item, i) => {
 		const pointer = i === cursor ? "> " : "  ";
 		const box = selected.has(item.id) ? "[x]" : "[ ]";
-		const text = `${pointer}${box} #${item.id} ${item.text}`;
+		const label = item.failed ? `❌ #${item.id} ${item.text} —— ${item.reason ?? ""}` : `#${item.id} ${item.text}`;
+		const text = `${pointer}${box} ${label}`;
 		lines.push(i === cursor ? theme.fg("warning", text) : text);
 	});
 	return lines.map((line) => truncateToWidth(line, width));

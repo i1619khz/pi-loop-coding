@@ -27,7 +27,7 @@ import { intentRendererResolver, registerIntentWrappedTools } from "./intent/wra
 import { loopToolRendererResolver } from "./render/loop-render.ts";
 
 async function runVerdictPicker(rt: Runtime, ctx: ExtensionCommandContext, kind: "pass" | "fail"): Promise<void> {
-	const items = judgeItems(rt.state);
+	const items = judgeItems(rt.state, kind);
 	if (items.length === 0) {
 		ctx.ui.notify("没有待判定的验收项。", "info");
 		return;
