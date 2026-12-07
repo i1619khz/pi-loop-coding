@@ -13,22 +13,23 @@ interface RegisteredTool {
 	execute: (...args: any[]) => Promise<any>;
 }
 
-function boot(): RegisteredTool[] {
+function boot(): { tools: RegisteredTool[]; commands: string[] } {
 	const tools: RegisteredTool[] = [];
+	const commands: string[] = [];
 	const fakePi = {
 		registerTool: (t: RegisteredTool) => tools.push(t),
 		registerToolRenderer: () => {},
 		on: () => {},
-		registerCommand: () => {},
+		registerCommand: (name: string) => commands.push(name),
 		exec: async () => ({ code: 0, stdout: "", stderr: "", truncated: false, killed: false }),
 		appendEntry: () => {},
 	};
 	loopCoding(fakePi as never);
-	return tools;
+	return { tools, commands };
 }
 
 test("real assembly: no active goal refuses edit and write", async () => {
-	const tools = boot();
+	const { tools } = boot();
 	const edit = tools.find((t) => t.name === "edit");
 	const write = tools.find((t) => t.name === "write");
 	assert.ok(edit && write, "edit and write registered");
@@ -43,7 +44,7 @@ test("real assembly: no active goal refuses edit and write", async () => {
 });
 
 test("real assembly: a refused activation leaves the goal as a draft", async () => {
-	const tools = boot();
+	const { tools } = boot();
 	const loop = tools.find((t) => t.name === "loop");
 	assert.ok(loop, "loop tool registered");
 
@@ -72,7 +73,7 @@ test("real assembly: a refused activation leaves the goal as a draft", async () 
 });
 
 test("real assembly: a development close without acceptance items is refused", async () => {
-	const tools = boot();
+	const { tools } = boot();
 	const loop = tools.find((t) => t.name === "loop");
 	assert.ok(loop, "loop tool registered");
 
@@ -98,7 +99,7 @@ test("real assembly: a development close without acceptance items is refused", a
 });
 
 test("real assembly: an acceptance goal needs its trial list", async () => {
-	const tools = boot();
+	const { tools } = boot();
 	const loop = tools.find((t) => t.name === "loop");
 	assert.ok(loop, "loop tool registered");
 
@@ -130,4 +131,10 @@ test("real assembly: an acceptance goal needs its trial list", async () => {
 	const text = String(status.content?.[0]?.text);
 	assert.match(text, /acceptance goal/, "status shows the acceptance goal");
 	assert.match(text, /没目标时改文件/, "status shows the item");
+});
+
+test("real assembly: /loop-judge is registered alongside /loop", () => {
+	const { commands } = boot();
+	assert.ok(commands.includes("loop"), "/loop exists");
+	assert.ok(commands.includes("loop-judge"), "/loop-judge exists");
 });

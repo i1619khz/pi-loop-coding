@@ -11,8 +11,9 @@
  * one responsibility — read its header to see which.
  */
 
-import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI, ExtensionCommandContext } from "@earendil-works/pi-coding-agent";
 import { createRuntime } from "./runtime.ts";
+import type { Runtime } from "./runtime.ts";
 import { applyJudgeSelection, composeJudgeLines, judgeItems } from "./judge.ts";
 import { composeLoopStatusText, updateWidget } from "./widget.ts";
 import { registerLoopTool } from "./tool-loop.ts";
@@ -24,6 +25,66 @@ import { applyUserVerdict, closeAcceptanceGoal, decideWriteGate, parseUserVerdic
 import { projectToFile } from "./persist/projection.ts";
 import { intentRendererResolver, registerIntentWrappedTools } from "./intent/wrap.ts";
 import { loopToolRendererResolver } from "./render/loop-render.ts";
+
+async function runJudge(rt: Runtime, ctx: ExtensionCommandContext): Promise<void> {
+	const items = judgeItems(rt.state);
+	if (items.length === 0) {
+		ctx.ui.notify("没有待判定的验收项。", "info");
+		return;
+	}
+	if (!ctx.hasUI) {
+		ctx.ui.notify("judge 需要交互界面。", "error");
+		return;
+	}
+	const selected = await ctx.ui.custom<number[] | undefined>((tui, theme, keybindings, done) => {
+		let cursor = 0;
+		const chosen = new Set<number>();
+		let cachedWidth: number | undefined;
+		let cachedLines: string[] | undefined;
+		const invalidate = () => {
+			cachedWidth = undefined;
+			cachedLines = undefined;
+		};
+		return {
+			render(width: number): string[] {
+				if (cachedLines && cachedWidth === width) return cachedLines;
+				cachedWidth = width;
+				cachedLines = composeJudgeLines(items, cursor, chosen, theme as unknown as { fg(color: string, text: string): string }, width);
+				return cachedLines;
+			},
+			handleInput(data: string): void {
+				if (keybindings.matches(data, "tui.select.up")) {
+					cursor = (cursor - 1 + items.length) % items.length;
+				} else if (keybindings.matches(data, "tui.select.down")) {
+					cursor = (cursor + 1) % items.length;
+				} else if (data === " ") {
+					const id = items[cursor].id;
+					if (chosen.has(id)) chosen.delete(id);
+					else chosen.add(id);
+				} else if (keybindings.matches(data, "tui.select.confirm")) {
+					done([...chosen]);
+					return;
+				} else if (keybindings.matches(data, "tui.select.cancel")) {
+					done(undefined);
+					return;
+				} else {
+					return;
+				}
+				invalidate();
+				tui.requestRender();
+			},
+			invalidate,
+		};
+	});
+	if (!selected) return;
+	const result = applyJudgeSelection(rt.state, selected);
+	rt.persist();
+	projectToFile(rt.state, ctx.cwd).catch(() => {});
+	rt.updateWidget(ctx);
+	const lines = [`✅ 通过 ${result.passed.length} 条` + (result.passed.length ? `:${result.passed.map((id) => `#${id}`).join(" ")}` : "")];
+	if (result.missed.length) lines.push(`⚠️ ${result.missed.length} 条没动:${result.missed.map((m) => `#${m.id} ${m.error}`).join("; ")}`);
+	ctx.ui.notify(lines.join("\n"), "info");
+}
 
 export default function loopCoding(pi: ExtensionAPI) {
 	const rt = createRuntime(pi);
@@ -95,63 +156,7 @@ export default function loopCoding(pi: ExtensionAPI) {
 			// /loop judge — an interactive checklist: arrows move, space checks,
 			// enter submits the checked items as passes. Escape changes nothing.
 			if ((args ?? "").trim() === "judge") {
-				const items = judgeItems(rt.state);
-				if (items.length === 0) {
-					ctx.ui.notify("没有待判定的验收项。", "info");
-					return;
-				}
-				if (!ctx.hasUI) {
-					ctx.ui.notify("judge 需要交互界面。", "error");
-					return;
-				}
-				const selected = await ctx.ui.custom<number[] | undefined>((tui, theme, keybindings, done) => {
-					let cursor = 0;
-					const chosen = new Set<number>();
-					let cachedWidth: number | undefined;
-					let cachedLines: string[] | undefined;
-					const invalidate = () => {
-						cachedWidth = undefined;
-						cachedLines = undefined;
-					};
-					return {
-						render(width: number): string[] {
-							if (cachedLines && cachedWidth === width) return cachedLines;
-							cachedWidth = width;
-							cachedLines = composeJudgeLines(items, cursor, chosen, theme as unknown as { fg(color: string, text: string): string }, width);
-							return cachedLines;
-						},
-						handleInput(data: string): void {
-							if (keybindings.matches(data, "tui.select.up")) {
-								cursor = (cursor - 1 + items.length) % items.length;
-							} else if (keybindings.matches(data, "tui.select.down")) {
-								cursor = (cursor + 1) % items.length;
-							} else if (data === " ") {
-								const id = items[cursor].id;
-								if (chosen.has(id)) chosen.delete(id);
-								else chosen.add(id);
-							} else if (keybindings.matches(data, "tui.select.confirm")) {
-								done([...chosen]);
-								return;
-							} else if (keybindings.matches(data, "tui.select.cancel")) {
-								done(undefined);
-								return;
-							} else {
-								return;
-							}
-							invalidate();
-							tui.requestRender();
-						},
-						invalidate,
-					};
-				});
-				if (!selected) return;
-				const result = applyJudgeSelection(rt.state, selected);
-				rt.persist();
-				projectToFile(rt.state, ctx.cwd).catch(() => {});
-				rt.updateWidget(ctx);
-				const lines = [`✅ 通过 ${result.passed.length} 条` + (result.passed.length ? `:${result.passed.map((id) => `#${id}`).join(" ")}` : "")];
-				if (result.missed.length) lines.push(`⚠️ ${result.missed.length} 条没动:${result.missed.map((m) => `#${m.id} ${m.error}`).join("; ")}`);
-				ctx.ui.notify(lines.join("\n"), "info");
+				await runJudge(rt, ctx);
 				return;
 			}
 			// /loop pass <id> · /loop fail <id> <reason> — the user's verdict on
@@ -221,6 +226,13 @@ export default function loopCoding(pi: ExtensionAPI) {
 				return;
 			}
 			ctx.ui.notify(composeLoopStatusText(rt.state), "info");
+		},
+	});
+
+	pi.registerCommand("loop-judge", {
+		description: "勾选验收清单:方向键移动,空格勾选,回车提交",
+		handler: async (_args, ctx) => {
+			await runJudge(rt, ctx);
 		},
 	});
 }
