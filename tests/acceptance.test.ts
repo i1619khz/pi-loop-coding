@@ -134,7 +134,9 @@ test("empty trial list is refused", () => {
 
 test("parse /loop pass and fail commands", () => {
 	assert.deepEqual(store.parseUserVerdictCommand("pass 3"), { kind: "pass", id: 3 });
+	assert.deepEqual(store.parseUserVerdictCommand("pass #3"), { kind: "pass", id: 3 }, "the widget prints #, accept it");
 	assert.deepEqual(store.parseUserVerdictCommand("fail 3 提示没出现"), { kind: "fail", id: 3, reason: "提示没出现" });
+	assert.deepEqual(store.parseUserVerdictCommand("fail #3 提示没出现"), { kind: "fail", id: 3, reason: "提示没出现" });
 	assert.equal(store.parseUserVerdictCommand("pass")?.kind, "error");
 	assert.equal(store.parseUserVerdictCommand("fail")?.kind, "error");
 	assert.equal(store.parseUserVerdictCommand("close"), null);

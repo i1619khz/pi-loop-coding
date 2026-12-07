@@ -370,9 +370,10 @@ export type UserVerdictCommand =
 /** Parse `/loop pass 3` and `/loop fail 3 提示没出现`. Pure, exported for tests. */
 export function parseUserVerdictCommand(args: string): UserVerdictCommand {
 	const trimmed = args.trim();
-	const pass = trimmed.match(/^pass\s+(\d+)$/);
+	// The widget prints "#27", so the user types "#27" — accept both forms.
+	const pass = trimmed.match(/^pass\s+#?(\d+)$/);
 	if (pass) return { kind: "pass", id: Number(pass[1]) };
-	const fail = trimmed.match(/^fail\s+(\d+)\s+([\s\S]+)$/);
+	const fail = trimmed.match(/^fail\s+#?(\d+)\s+([\s\S]+)$/);
 	if (fail) return { kind: "fail", id: Number(fail[1]), reason: fail[2].trim() };
 	if (/^pass\b/.test(trimmed)) return { kind: "error", message: "用法:/loop pass <步骤编号>" };
 	if (/^fail\b/.test(trimmed)) return { kind: "error", message: "用法:/loop fail <步骤编号> <哪里不对>" };
