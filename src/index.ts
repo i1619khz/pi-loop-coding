@@ -37,10 +37,19 @@ export default function loopCoding(pi: ExtensionAPI) {
 	// stuffed into tool definitions — the chain falls back to param-dump.
 	pi.registerToolRenderer(intentRendererResolver);
 	pi.registerToolRenderer(loopToolRendererResolver);
-	registerIntentWrappedTools(pi, process.cwd(), "zh", (tool, intent) => {
-		rt.recentIntents.push({ tool, intent, at: Date.now() });
-		if (rt.recentIntents.length > 20) rt.recentIntents.shift();
-	});
+	registerIntentWrappedTools(
+		pi,
+		process.cwd(),
+		"zh",
+		(tool, intent) => {
+			rt.recentIntents.push({ tool, intent, at: Date.now() });
+			if (rt.recentIntents.length > 20) rt.recentIntents.shift();
+		},
+		// The write gate — the same decision the commit tool uses. Without this
+		// argument the gate existed but nobody called it: edit/write sailed
+		// through while the prompt claimed they were blocked.
+		() => decideWriteGate(rt.state, rt.quickMode),
+	);
 
 	// Event-side modules, one file each.
 	registerPromptSections(rt, "zh");
