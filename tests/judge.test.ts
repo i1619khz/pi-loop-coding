@@ -1,0 +1,62 @@
+/**
+ * The interactive checklist: what it lists, how a frame looks, and what a
+ * submitted selection changes. Pure functions, no terminal needed.
+ */
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import * as store from "../src/state/store.ts";
+import { applyJudgeSelection, composeJudgeLines, judgeItems } from "../src/judge.ts";
+import { EMPTY_STATE, type LoopState } from "../src/state/types.ts";
+
+const fakeTheme = {
+	fg: (_color: string, text: string) => text,
+};
+
+function freshState(): LoopState {
+	return { ...EMPTY_STATE, todos: [], evidence: [] };
+}
+
+function stateWithItems(): LoopState {
+	const state = freshState();
+	store.ensureAcceptanceGoal(state);
+	store.addAcceptanceItems(state, ["没目标时改文件 → 看到拒绝", "点 commit → 看到预览"]);
+	return state;
+}
+
+test("judgeItems lists only open acceptance items", () => {
+	const state = stateWithItems();
+	assert.equal(judgeItems(state).length, 2);
+	store.applyUserVerdict(state, state.todos[0].id, "pass");
+	assert.deepEqual(
+		judgeItems(state).map((i) => i.id),
+		[state.todos[1].id],
+		"passed items drop out",
+	);
+});
+
+test("checklist lines show cursor, checked and unchecked boxes", () => {
+	const state = stateWithItems();
+	const items = judgeItems(state);
+	const lines = composeJudgeLines(items, 1, new Set([items[0].id]), fakeTheme, 120);
+	const text = lines.join("\n");
+	assert.ok(text.includes("[x]"), "checked box");
+	assert.ok(text.includes("[ ]"), "unchecked box");
+	assert.ok(text.includes("> [ ]"), "cursor on the second row");
+	assert.ok(text.includes("空格勾选通过"), "legend present");
+});
+
+test("applying a selection passes only the checked items", () => {
+	const state = stateWithItems();
+	const [a, b] = judgeItems(state);
+	const result = applyJudgeSelection(state, [a.id]);
+	assert.deepEqual(result.passed, [a.id]);
+	assert.equal(state.todos.find((t) => t.id === a.id)?.status, "completed");
+	assert.equal(state.todos.find((t) => t.id === b.id)?.status, "pending", "unchecked stays pending");
+});
+
+test("an empty selection changes nothing", () => {
+	const state = stateWithItems();
+	const result = applyJudgeSelection(state, []);
+	assert.deepEqual(result.passed, []);
+	assert.ok(state.todos.every((t) => t.status === "pending"));
+});
