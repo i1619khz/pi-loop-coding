@@ -72,6 +72,9 @@ test("terminal line appears on completed goals, plain and dated", () => {
 	const block = renderGoalBlock(withTodos(freshState()), goal);
 	const surface = block.split("<details>")[0];
 	assert.match(surface, /> 17:10 完成,验收全部通过/);
-	const abandoned = renderGoalBlock(withTodos(freshState()), fakeGoal({ status: "abandoned", closedAt: "2026-12-03T18:00:00Z", abandonReason: "方向变了" }));
+	const abandoned = renderGoalBlock(
+		withTodos(freshState()),
+		fakeGoal({ status: "abandoned", closedAt: "2026-12-03T18:00:00Z", abandonReason: "方向变了" }),
+	);
 	assert.match(abandoned.split("<details>")[0], /> 18:00 放弃 —— 方向变了/);
 });

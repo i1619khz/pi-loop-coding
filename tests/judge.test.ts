@@ -82,7 +82,10 @@ test("pass checklist includes failed items with their reason", () => {
 	const [a] = judgeItems(state);
 	store.applyUserVerdict(state, a.id, "fail", "没看到");
 	const items = judgeItems(state, "pass");
-	assert.ok(items.some((i) => i.id === a.id && i.failed && i.reason === "没看到"), "failed item is offered for a re-judge");
+	assert.ok(
+		items.some((i) => i.id === a.id && i.failed && i.reason === "没看到"),
+		"failed item is offered for a re-judge",
+	);
 });
 
 test("fail checklist skips items already failed", () => {

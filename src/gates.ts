@@ -12,7 +12,7 @@
 
 import type { Runtime } from "./runtime.ts";
 import { collectAssistantSpeech, composeJargonNudge, jargonLedgerDetails, scanJargon } from "./speech/lint.ts";
-import { decideSettleNudge, initialSettleNudge } from "./state/store.ts";
+import { decideSettleNudge } from "./state/store.ts";
 
 export function registerGates(rt: Runtime) {
 	// Memo collection — words the assistant actually used, gathered as
@@ -37,7 +37,10 @@ export function registerGates(rt: Runtime) {
 		const hits = speech ? scanJargon(speech) : [];
 		if (hits.length > 0) {
 			rt.jargonHitTotal += hits.length;
-			const signature = `jargon:${hits.map((h) => h.word).sort().join(",")}`;
+			const signature = `jargon:${hits
+				.map((h) => h.word)
+				.sort()
+				.join(",")}`;
 			const decision = decideSettleNudge(rt.jargonNudges, signature);
 			rt.jargonNudges = decision.next;
 			if (decision.fire) {

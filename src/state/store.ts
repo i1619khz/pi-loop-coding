@@ -11,7 +11,6 @@ import {
 	type Goal,
 	type GoalKind,
 	type LoopState,
-	type Todo,
 	type VerifyEvidence,
 	failureSignature,
 	isEvidenceFresh,
@@ -107,7 +106,8 @@ export function ensureAcceptanceGoal(state: LoopState): Goal {
 
 /** Pure check for the trial list — run before closing, so a bad list never strands a closed goal. */
 export function validateAcceptanceItems(items: string[]): RuleResult {
-	if (items.length === 0) return err("a delivery without a trial list is a claim, not a delivery — pass acceptance items as «动作 → 预期».");
+	if (items.length === 0)
+		return err("a delivery without a trial list is a claim, not a delivery — pass acceptance items as «动作 → 预期».");
 	const bad = items.find((text) => {
 		const [action, expected] = text.split("→");
 		return !action?.trim() || !expected?.trim();
@@ -145,9 +145,14 @@ export function validateActivation(state: LoopState, criteria: Criterion[], veri
 	// Acceptance goals are judged by their todo list, not by frozen criteria —
 	// the 3-7 rule is a development-goal rule.
 	if (goal.kind === "acceptance") return ok;
-	if (criteria.length < 3) return err(`only ${criteria.length} criteria — fewer than 3 usually means the requirement isn't clear yet; go back and confirm with the user.`);
+	if (criteria.length < 3)
+		return err(
+			`only ${criteria.length} criteria — fewer than 3 usually means the requirement isn't clear yet; go back and confirm with the user.`,
+		);
 	if (criteria.length > 7)
-		return err(`${criteria.length} criteria exceeds the 7-criterion cap — this goal is too big; split it into smaller goals and do them one at a time.`);
+		return err(
+			`${criteria.length} criteria exceeds the 7-criterion cap — this goal is too big; split it into smaller goals and do them one at a time.`,
+		);
 	if (criteria.some((c) => c.kind === "machine") && !verifyCommand?.length) {
 		return err("[machine] criteria exist but no verify command was given — machine-verifiable criteria need a runnable command.");
 	}
@@ -205,7 +210,8 @@ function detectDowngrade(before: Criterion[], after: Criterion[]): boolean {
 export function amendCriteria(state: LoopState, what: string, why: string, updated: Criterion[]): RuleResult {
 	const goal = state.goal;
 	if (!goal || goal.status !== "active") return err("only an active goal can have its criteria amended.");
-	if (!why.trim()) return err("amending criteria requires a reason (why) — quietly lowering standards mid-work is the fraud this prevents.");
+	if (!why.trim())
+		return err("amending criteria requires a reason (why) — quietly lowering standards mid-work is the fraud this prevents.");
 	const downgrade = updated.length > 0 && detectDowngrade(goal.criteria, updated);
 	goal.amendments.push({ at: state.mutationSeq, ts: new Date().toISOString(), what, why, downgrade });
 	if (updated.length) goal.criteria = updated;
@@ -221,8 +227,14 @@ export function updateVerifyCommand(state: LoopState, command: string[], why: st
 	const goal = state.goal;
 	if (!goal || (goal.status !== "active" && goal.status !== "draft")) return err("no active goal.");
 	if (!command.length) return err("the verify command can't be empty.");
-	if (!why.trim()) return err("changing the verify command also needs a reason (why) — e.g. the old one doesn't run in this environment.");
-	goal.amendments.push({ at: state.mutationSeq, ts: new Date().toISOString(), what: `verify command changed to ${JSON.stringify(command)}`, why });
+	if (!why.trim())
+		return err("changing the verify command also needs a reason (why) — e.g. the old one doesn't run in this environment.");
+	goal.amendments.push({
+		at: state.mutationSeq,
+		ts: new Date().toISOString(),
+		what: `verify command changed to ${JSON.stringify(command)}`,
+		why,
+	});
 	goal.verifyCommand = command;
 	return ok;
 }
@@ -272,10 +284,15 @@ function acceptanceFormatGate(goal: Goal, items: AddTodoItem[]): RuleResult {
 
 export function addTodos(state: LoopState, items: AddTodoItem[]): RuleResult {
 	const goal = state.goal;
-	if (!goal || goal.status !== "active") return err("no active goal — todos must hang under an activated goal, orphan todos are not allowed.");
+	if (!goal || goal.status !== "active")
+		return err("no active goal — todos must hang under an activated goal, orphan todos are not allowed.");
 	const format = acceptanceFormatGate(goal, items);
 	if (!format.ok) return format;
-	const result = applyTodoMutation(state.todos, "add", { items: items.map((item) => ({ ...item, origin: "development" as const })), goalId: goal.id, now: new Date().toISOString() });
+	const result = applyTodoMutation(state.todos, "add", {
+		items: items.map((item) => ({ ...item, origin: "development" as const })),
+		goalId: goal.id,
+		now: new Date().toISOString(),
+	});
 	if (result.op.kind === "error") return err(result.op.message);
 	state.todos = result.todos;
 	state.nextTodoId = state.todos.reduce((m, t) => Math.max(m, t.id), 0) + 1;
@@ -287,9 +304,16 @@ export function addTodos(state: LoopState, items: AddTodoItem[]): RuleResult {
 export function addAcceptanceItems(state: LoopState, items: string[]): RuleResult {
 	const goal = state.acceptance;
 	if (!goal || goal.status !== "active") return err("no active acceptance goal — items arrive when a development goal closes.");
-	const format = acceptanceFormatGate(goal, items.map((text) => ({ text })));
+	const format = acceptanceFormatGate(
+		goal,
+		items.map((text) => ({ text })),
+	);
 	if (!format.ok) return format;
-	const result = applyTodoMutation(state.todos, "add", { items: items.map((text) => ({ text, origin: "acceptance" as const })), goalId: goal.id, now: new Date().toISOString() });
+	const result = applyTodoMutation(state.todos, "add", {
+		items: items.map((text) => ({ text, origin: "acceptance" as const })),
+		goalId: goal.id,
+		now: new Date().toISOString(),
+	});
 	if (result.op.kind === "error") return err(result.op.message);
 	state.todos = result.todos;
 	state.nextTodoId = state.todos.reduce((m, t) => Math.max(m, t.id), 0) + 1;
@@ -316,7 +340,9 @@ export type VerdictBy = "model" | "user";
 function acceptanceVerdictGate(state: LoopState, id: number, by: VerdictBy): RuleResult {
 	const todo = state.todos.find((t) => t.id === id);
 	if (todo && state.acceptance?.id === todo.goalId && by !== "user") {
-		return err("acceptance steps are the user's verdict — the model can't close them. Ask the user to run /loop pass <id> or /loop fail <id> <reason>.");
+		return err(
+			"acceptance steps are the user's verdict — the model can't close them. Ask the user to run /loop pass <id> or /loop fail <id> <reason>.",
+		);
 	}
 	return ok;
 }
@@ -395,7 +421,10 @@ export type UserVerdictCommand =
 export function parseVerdictSelector(raw: string): number[] | "all" | null {
 	const s = raw.trim();
 	if (s === "all") return "all";
-	const parts = s.split(",").map((p) => p.trim()).filter(Boolean);
+	const parts = s
+		.split(",")
+		.map((p) => p.trim())
+		.filter(Boolean);
 	if (parts.length === 0) return null;
 	const ids: number[] = [];
 	for (const part of parts) {
@@ -437,7 +466,9 @@ export function parseUserVerdictCommand(args: string): UserVerdictCommand {
 /** Resolve a selector to concrete ids: "all" means every open acceptance item. */
 export function resolveVerdictTargets(state: LoopState, ids: number[] | "all"): number[] {
 	if (ids === "all") {
-		return state.todos.filter((t) => t.origin === "acceptance" && (t.status === "pending" || t.status === "in_progress")).map((t) => t.id);
+		return state.todos
+			.filter((t) => t.origin === "acceptance" && (t.status === "pending" || t.status === "in_progress"))
+			.map((t) => t.id);
 	}
 	return ids;
 }
@@ -537,11 +568,13 @@ export function reconcileGoal(state: LoopState, opts: { humanConfirmed: number[]
 	const blockers: string[] = [];
 	// A development goal without criteria is not a goal — direct construction
 	// or old data can produce one, and closing it would be a hollow pass.
-	if (goal.kind === "development" && goal.criteria.length === 0) blockers.push("development goal has no acceptance criteria — nothing to verify");
+	if (goal.kind === "development" && goal.criteria.length === 0)
+		blockers.push("development goal has no acceptance criteria — nothing to verify");
 
 	const criteriaResults = goal.criteria.map((c) => {
 		if (c.kind === "machine") {
-			if (!latestGreen) return { n: c.n, kind: c.kind, text: c.text, verdict: "fail" as const, detail: "no passing verify record yet" };
+			if (!latestGreen)
+				return { n: c.n, kind: c.kind, text: c.text, verdict: "fail" as const, detail: "no passing verify record yet" };
 			if (!fresh)
 				return {
 					n: c.n,
@@ -553,20 +586,47 @@ export function reconcileGoal(state: LoopState, opts: { humanConfirmed: number[]
 			// proofHits is the authoritative machine judgment frozen at capture
 			// time; falling back to tail-scanning only for evidence captured
 			// before this mechanism existed.
-			const proofMiss = latestGreen.proofHits?.[c.n] === false || (latestGreen.proofHits === undefined && c.proof && !latestGreen.outputTail.includes(c.proof));
+			const proofMiss =
+				latestGreen.proofHits?.[c.n] === false ||
+				(latestGreen.proofHits === undefined && c.proof && !latestGreen.outputTail.includes(c.proof));
 			if (c.proof && proofMiss)
-				return { n: c.n, kind: c.kind, text: c.text, verdict: "fail" as const, detail: `verify output lacks the named proof "${c.proof}"` };
+				return {
+					n: c.n,
+					kind: c.kind,
+					text: c.text,
+					verdict: "fail" as const,
+					detail: `verify output lacks the named proof "${c.proof}"`,
+				};
 			return { n: c.n, kind: c.kind, text: c.text, verdict: "pass" as const, detail: `exit 0, and no file edits since` };
 		}
 		if (c.kind === "review") {
 			const rv = state.review;
 			if (!rv) return { n: c.n, kind: c.kind, text: c.text, verdict: "unconfirmed" as const, detail: "no review yet" };
 			if (rv.mutationSeq !== state.mutationSeq)
-				return { n: c.n, kind: c.kind, text: c.text, verdict: "unconfirmed" as const, detail: "review expired: files changed after the review — review again" };
-			if (rv.unreliable) return { n: c.n, kind: c.kind, text: c.text, verdict: "unconfirmed" as const, detail: "review output unparseable — doesn't count" };
+				return {
+					n: c.n,
+					kind: c.kind,
+					text: c.text,
+					verdict: "unconfirmed" as const,
+					detail: "review expired: files changed after the review — review again",
+				};
+			if (rv.unreliable)
+				return {
+					n: c.n,
+					kind: c.kind,
+					text: c.text,
+					verdict: "unconfirmed" as const,
+					detail: "review output unparseable — doesn't count",
+				};
 			if (!rv.passed) {
 				const note = rv.perCriterion.find((p) => p.n === c.n)?.note;
-				return { n: c.n, kind: c.kind, text: c.text, verdict: "fail" as const, detail: `review verdict: fail${note ? `: ${note}` : ""}` };
+				return {
+					n: c.n,
+					kind: c.kind,
+					text: c.text,
+					verdict: "fail" as const,
+					detail: `review verdict: fail${note ? `: ${note}` : ""}`,
+				};
 			}
 			return { n: c.n, kind: c.kind, text: c.text, verdict: "pass" as const, detail: "review verdict: pass" };
 		}

@@ -59,14 +59,21 @@ The result previews the exact message that was committed. Never auto-commits; on
 			// A commit IS a write — same gate as edit/write, same exemption.
 			const gateRefusal = decideWriteGate(rt.state, rt.quickMode);
 			if (gateRefusal) return fail(gateRefusal);
-			const composed = composeCommitMessage({ type: params.type, scope: params.scope, subject: params.subject, bullets: params.bullets });
+			const composed = composeCommitMessage({
+				type: params.type,
+				scope: params.scope,
+				subject: params.subject,
+				bullets: params.bullets,
+			});
 			if (!composed.ok) return fail(composed.error);
 			// Scope reality check: it must name a real file or directory of this
 			// project. Not a taxonomy police — a typo catcher. The candidates
 			// list comes with the refusal so the fix is one read away.
 			const candidates = realScopeCandidates(ctx.cwd);
 			if (candidates.length > 0 && !candidates.includes(params.scope)) {
-				return fail(`scope "${params.scope}" doesn't match any real file or directory here — pick one of: ${candidates.join(", ")}`);
+				return fail(
+					`scope "${params.scope}" doesn't match any real file or directory here — pick one of: ${candidates.join(", ")}`,
+				);
 			}
 			const r = await createCommit(rt.gitExec, ctx.cwd, composed.message, params.files);
 			if (!r.ok) return fail(r.error ?? "commit failed");

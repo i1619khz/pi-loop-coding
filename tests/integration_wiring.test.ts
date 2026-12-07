@@ -34,11 +34,15 @@ test("real assembly: no active goal refuses edit and write", async () => {
 	const write = tools.find((t) => t.name === "write");
 	assert.ok(edit && write, "edit and write registered");
 
-	const editResult = await edit.execute("id", { i: "改文件:测试", path: "x.ts", oldText: "a", newText: "b" }, undefined, undefined, { cwd: process.cwd() });
+	const editResult = await edit.execute("id", { i: "改文件:测试", path: "x.ts", oldText: "a", newText: "b" }, undefined, undefined, {
+		cwd: process.cwd(),
+	});
 	assert.equal(editResult.isError, true, "edit must be refused with no goal");
 	assert.match(String(editResult.content?.[0]?.text), /no active goal/);
 
-	const writeResult = await write.execute("id", { i: "写文件:测试", path: "x.ts", content: "x" }, undefined, undefined, { cwd: process.cwd() });
+	const writeResult = await write.execute("id", { i: "写文件:测试", path: "x.ts", content: "x" }, undefined, undefined, {
+		cwd: process.cwd(),
+	});
 	assert.equal(writeResult.isError, true, "write must be refused with no goal");
 	assert.match(String(writeResult.content?.[0]?.text), /no active goal/);
 });
@@ -117,7 +121,14 @@ test("real assembly: an acceptance goal needs its trial list", async () => {
 
 	const refused = await loop.execute(
 		"id",
-		{ action: "create_goal", kind: "acceptance", title: "验收", requirement: "用户逐条试用", understood: "用户逐条试用", notDoing: "不写代码" },
+		{
+			action: "create_goal",
+			kind: "acceptance",
+			title: "验收",
+			requirement: "用户逐条试用",
+			understood: "用户逐条试用",
+			notDoing: "不写代码",
+		},
 		undefined,
 		undefined,
 		{ cwd: process.cwd() },
@@ -159,7 +170,9 @@ test("real assembly: create_goal needs the restatement and the scope fence", asy
 	const { tools } = boot();
 	const loop = tools.find((t) => t.name === "loop");
 	assert.ok(loop, "loop tool registered");
-	const refused = await loop.execute("id", { action: "create_goal", title: "t", requirement: "r" }, undefined, undefined, { cwd: process.cwd() });
+	const refused = await loop.execute("id", { action: "create_goal", title: "t", requirement: "r" }, undefined, undefined, {
+		cwd: process.cwd(),
+	});
 	assert.match(String(refused.content?.[0]?.text), /understood/, "refused without understood/notDoing");
 });
 
@@ -167,7 +180,11 @@ test("real assembly: user rejection keeps the goal from existing", async () => {
 	const { tools } = boot();
 	const loop = tools.find((t) => t.name === "loop");
 	assert.ok(loop, "loop tool registered");
-	const ctx = { cwd: process.cwd(), hasUI: true, ui: { select: async () => "不对，理解错了 —— 我重新问清楚", input: async () => undefined } };
+	const ctx = {
+		cwd: process.cwd(),
+		hasUI: true,
+		ui: { select: async () => "不对，理解错了 —— 我重新问清楚", input: async () => undefined },
+	};
 	const refused = await loop.execute(
 		"id",
 		{ action: "create_goal", title: "t", requirement: "r", understood: "你要的是 X", notDoing: "不碰 Y" },
@@ -210,7 +227,13 @@ test("real assembly: verify counts as the running step's work", async () => {
 	const loop = tools.find((t) => t.name === "loop");
 	assert.ok(loop, "loop tool registered");
 	const ctx = { cwd: process.cwd(), hasUI: false };
-	await loop.execute("id", { action: "create_goal", title: "t", requirement: "r", understood: "u", notDoing: "n" }, undefined, undefined, ctx);
+	await loop.execute(
+		"id",
+		{ action: "create_goal", title: "t", requirement: "r", understood: "u", notDoing: "n" },
+		undefined,
+		undefined,
+		ctx,
+	);
 	const activated = await loop.execute(
 		"id",
 		{

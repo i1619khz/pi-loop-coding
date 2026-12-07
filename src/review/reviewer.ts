@@ -20,7 +20,11 @@ export interface ReviewerOutput {
 	unreliable: boolean;
 }
 
-export function buildReviewPrompt(goal: Goal, cwd: string, diffContext?: { baseBranch: string; branchName: string; diffText: string }): string {
+export function buildReviewPrompt(
+	goal: Goal,
+	cwd: string,
+	diffContext?: { baseBranch: string; branchName: string; diffText: string },
+): string {
 	const reviewCriteria = goal.criteria.filter((c) => c.kind === "review");
 	const diffBlock = diffContext
 		? [
@@ -114,16 +118,7 @@ export async function runReviewer(
 	diffContext?: { baseBranch: string; branchName: string; diffText: string },
 ): Promise<{ output: string; ok: boolean }> {
 	const prompt = buildReviewPrompt(goal, cwd, diffContext);
-	const args = [
-		"--mode",
-		"json",
-		"--no-session",
-		"--tools",
-		"read,grep,find,ls",
-		...(model ? ["--model", model] : []),
-		"-p",
-		prompt,
-	];
+	const args = ["--mode", "json", "--no-session", "--tools", "read,grep,find,ls", ...(model ? ["--model", model] : []), "-p", prompt];
 	// Spawn the reviewer as node + the HOST pi's own entry script.
 	// Rationale, hard-won in e2e: routing through cmd.exe on Windows
 	// mangles multi-line arguments (newlines act as command separators) —

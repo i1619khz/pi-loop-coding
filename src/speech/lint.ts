@@ -12,18 +12,7 @@
  * meaning a plain word couldn't carry. Additions require the same bar:
  * no legitimate technical use exists.
  */
-export const JARGON_WORDS: readonly string[] = [
-	"抓手",
-	"赋能",
-	"拉通",
-	"颗粒度",
-	"组合拳",
-	"心智",
-	"痒点",
-	"引爆",
-	"操盘",
-	"一站式",
-];
+export const JARGON_WORDS: readonly string[] = ["抓手", "赋能", "拉通", "颗粒度", "组合拳", "心智", "痒点", "引爆", "操盘", "一站式"];
 
 // 刻意不收的词,因为有正经技术用法,冤判一次就白耗一轮:
 // 闭环(控制论术语)、链路(调用链是实义)、对齐(对齐内存/字节是实义)、
@@ -133,7 +122,10 @@ export function collectAssistantSpeech(messages: Array<{ role?: string; content?
  * offenders, and names them precisely. Pure and exported for tests.
  */
 export function composeSpeechPrompt(memoWords: readonly string[]): string {
-	const memo = memoWords.length > 0 ? `You've used these banned words before: ${memoWords.map((w) => `「${w}」`).join("")} — don't use them again. ` : "";
+	const memo =
+		memoWords.length > 0
+			? `You've used these banned words before: ${memoWords.map((w) => `「${w}」`).join("")} — don't use them again. `
+			: "";
 	// Principles distilled from MrGeDiao/shuorenhua (去 AI 味 skill): the
 	// word list can't be the whole game — a word is empty or fine depending on
 	// whether it does work in the sentence. Three failures the user has called

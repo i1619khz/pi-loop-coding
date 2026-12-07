@@ -66,12 +66,12 @@
 
 ## 五、明确不抄清单(负面清单守护)
 
-| 对象 | 原因 |
-|---|---|
-| plannotator(80MB zip) | 整盘搬入即成下一个 omp;仅作外部集成候选,MVP 用 ctx.ui.select |
-| pi-lens / pi-simplify | 用户自装,边界划清 |
-| GSD | 提示词驱动路线,与我们哲学相反,仅作对照组 |
-| rpiv-todo overlay 生命周期 | 复杂度远超收益,widget 替代 |
+| 对象                       | 原因                                                         |
+| -------------------------- | ------------------------------------------------------------ |
+| plannotator(80MB zip)      | 整盘搬入即成下一个 omp;仅作外部集成候选,MVP 用 ctx.ui.select |
+| pi-lens / pi-simplify      | 用户自装,边界划清                                            |
+| GSD                        | 提示词驱动路线,与我们哲学相反,仅作对照组                     |
+| rpiv-todo overlay 生命周期 | 复杂度远超收益,widget 替代                                   |
 
 ## 六、预估
 

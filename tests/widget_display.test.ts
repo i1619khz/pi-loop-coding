@@ -33,7 +33,10 @@ test("widget shows the acceptance goal and the open items", () => {
 		lines.some((l) => l.includes("验收") && l.includes("0/1")),
 		`acceptance header with progress, got: ${JSON.stringify(lines)}`,
 	);
-	assert.ok(lines.some((l) => l.includes("没目标时改文件")), "the item text is visible");
+	assert.ok(
+		lines.some((l) => l.includes("没目标时改文件")),
+		"the item text is visible",
+	);
 });
 
 test("widget stops listing an item once it has a verdict", () => {
@@ -41,7 +44,10 @@ test("widget stops listing an item once it has a verdict", () => {
 	const id = state.todos[0].id;
 	store.applyUserVerdict(state, id, "pass");
 	const lines = composeWidgetLines(state, fakeTheme, false);
-	assert.ok(lines.some((l) => l.includes("1/1")), "progress counts the pass");
+	assert.ok(
+		lines.some((l) => l.includes("1/1")),
+		"progress counts the pass",
+	);
 	assert.ok(!lines.some((l) => l.includes("☐ #")), `no open-item line left, got: ${JSON.stringify(lines)}`);
 });
 
@@ -56,7 +62,10 @@ test("widget shows failed items with their reason", () => {
 	const id = state.todos[0].id;
 	store.applyUserVerdict(state, id, "fail", "没看到提示");
 	const lines = composeWidgetLines(state, fakeTheme, false);
-	assert.ok(lines.some((l) => l.includes("打回 1")), `failed counter present, got: ${JSON.stringify(lines)}`);
+	assert.ok(
+		lines.some((l) => l.includes("打回 1")),
+		`failed counter present, got: ${JSON.stringify(lines)}`,
+	);
 	assert.ok(
 		lines.some((l) => l.includes("❌") && l.includes("没看到提示")),
 		`failed item and reason stay on screen, got: ${JSON.stringify(lines)}`,
@@ -71,7 +80,10 @@ test("widget keeps a failed item from a closed acceptance goal visible", () => {
 	state.acceptance!.status = "completed";
 	store.createGoal(state, "新验收", "r", "acceptance");
 	const lines = composeWidgetLines(state, fakeTheme, false);
-	assert.ok(lines.some((l) => l.includes("旧问题")), `legacy failed item stays visible, got: ${JSON.stringify(lines)}`);
+	assert.ok(
+		lines.some((l) => l.includes("旧问题")),
+		`legacy failed item stays visible, got: ${JSON.stringify(lines)}`,
+	);
 });
 
 test("/loop status spells out the acceptance goal and every item", () => {

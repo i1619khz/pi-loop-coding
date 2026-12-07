@@ -85,7 +85,23 @@ export interface CommitResult {
 }
 
 /** Commit types — the vue word list, fixed so the log stays machine-readable. */
-export const COMMIT_TYPES = ["feat", "fix", "docs", "dx", "style", "refactor", "perf", "test", "workflow", "build", "ci", "chore", "types", "wip", "release"] as const;
+export const COMMIT_TYPES = [
+	"feat",
+	"fix",
+	"docs",
+	"dx",
+	"style",
+	"refactor",
+	"perf",
+	"test",
+	"workflow",
+	"build",
+	"ci",
+	"chore",
+	"types",
+	"wip",
+	"release",
+] as const;
 
 /**
  * Validate a commit message against vue's strict conventional-commits rules
@@ -113,8 +129,13 @@ export function validateCommitMessage(message: string): { ok: true } | { ok: fal
 	// Scope is MANDATORY here, stricter than vue's optional scope — user
 	// ruling, no exceptions: a header that can't say where it struck is a
 	// header that makes you open the diff to find out.
-	if (!scope) return { ok: false, error: `missing scope — write "type(scope): subject", e.g. "feat(loop): ..." — scope names where the change struck` };
-	if (/[A-Z]/.test(scope)) return { ok: false, error: "scope must be lowercase — filenames lose their extension and case (README.md → readme)" };
+	if (!scope)
+		return {
+			ok: false,
+			error: `missing scope — write "type(scope): subject", e.g. "feat(loop): ..." — scope names where the change struck`,
+		};
+	if (/[A-Z]/.test(scope))
+		return { ok: false, error: "scope must be lowercase — filenames lose their extension and case (README.md → readme)" };
 	if (/[\s]/.test(scope)) return { ok: false, error: "scope must be one word — no spaces inside the parentheses" };
 	if (!(COMMIT_TYPES as readonly string[]).includes(type)) {
 		return {
@@ -123,13 +144,18 @@ export function validateCommitMessage(message: string): { ok: true } | { ok: fal
 		};
 	}
 	if (!subject) return { ok: false, error: "empty subject — say what the commit does, the type alone isn't the message" };
-	if (subject.length > 50) return { ok: false, error: `subject is ${subject.length} chars, cap is 50 — the detail goes in the body, not the header` };
+	if (subject.length > 50)
+		return { ok: false, error: `subject is ${subject.length} chars, cap is 50 — the detail goes in the body, not the header` };
 	// vue's no-uppercase rule targets Title-Case subjects. Adapted: only the
 	// TYPE and the subject's first letter are policed — proper nouns mid-
 	// subject (README, TypeScript) are legitimate and stay. The intent — no
 	// title-case-opened subjects — is preserved.
 	if (/[A-Z]/.test(type)) return { ok: false, error: `type "${type}" must be lowercase` };
-	if (/^[A-Z]/.test(subject)) return { ok: false, error: "subject must not start with a capital letter (vue's no-title-case rule) — proper nouns mid-subject like README are fine" };
+	if (/^[A-Z]/.test(subject))
+		return {
+			ok: false,
+			error: "subject must not start with a capital letter (vue's no-title-case rule) — proper nouns mid-subject like README are fine",
+		};
 	// Body discipline, user ruling: every content line after the blank
 	// separator must be a dash bullet — "- 描述". Free paragraphs read as
 	// wall-of-text in the log; bullets force one point per line. Multi-line
@@ -140,7 +166,11 @@ export function validateCommitMessage(message: string): { ok: true } | { ok: fal
 		const bodyLines = lines.slice(2).filter((l) => l.trim());
 		if (bodyLines.length === 0) return { ok: false, error: "a body that is only a blank line is no body — write bullets or drop it" };
 		const nonBullet = bodyLines.find((l) => !l.startsWith("- "));
-		if (nonBullet) return { ok: false, error: `body lines must all be dash bullets starting with "- " — this line isn't: "${nonBullet.slice(0, 40)}"` };
+		if (nonBullet)
+			return {
+				ok: false,
+				error: `body lines must all be dash bullets starting with "- " — this line isn't: "${nonBullet.slice(0, 40)}"`,
+			};
 	}
 	return { ok: true };
 }
@@ -151,20 +181,26 @@ export function validateCommitMessage(message: string): { ok: true } | { ok: fal
  * is structurally impossible. Only the free words (scope, subject, bullets)
  * need validation, and they get it here. Pure and exported for tests.
  */
-export function composeCommitMessage(parts: { type: string; scope: string; subject: string; bullets: string[] }): { ok: true; message: string } | { ok: false; error: string } {
+export function composeCommitMessage(parts: {
+	type: string;
+	scope: string;
+	subject: string;
+	bullets: string[];
+}): { ok: true; message: string } | { ok: false; error: string } {
 	if (!(COMMIT_TYPES as readonly string[]).includes(parts.type)) {
 		return { ok: false, error: `unknown type "${parts.type}" — pick one of: ${COMMIT_TYPES.join(", ")}` };
 	}
 	const scope = parts.scope.trim();
 	if (!scope) return { ok: false, error: "scope is required — name the file or area the change struck, one lowercase word" };
-	if (/[A-Z]/.test(scope)) return { ok: false, error: "scope must be lowercase — filenames lose their extension and case (README.md → readme)" };
+	if (/[A-Z]/.test(scope))
+		return { ok: false, error: "scope must be lowercase — filenames lose their extension and case (README.md → readme)" };
 	if (/\s/.test(scope)) return { ok: false, error: "scope must be one word, no spaces" };
 	const subject = parts.subject.trim();
 	if (!parts.bullets.length || parts.bullets.some((b) => !b.trim())) {
 		return { ok: false, error: "at least one body bullet is required — one point per line, no empty bullets" };
 	}
 	if (parts.bullets.some((b) => b.trim().startsWith("-"))) {
-		return { ok: false, error: "bullets must NOT start with \"-\" — the dash is added by the tool; write only the text after it" };
+		return { ok: false, error: 'bullets must NOT start with "-" — the dash is added by the tool; write only the text after it' };
 	}
 	const message = `${parts.type}(${scope}): ${subject}\n\n${parts.bullets.map((b) => `- ${b.trim()}`).join("\n")}`;
 	// The assembled message goes through the same validator as everything
@@ -181,10 +217,20 @@ export function composeCommitMessage(parts: { type: string; scope: string; subje
  * a taxonomy. Reads the directory itself, no git needed.
  */
 export function scopeCandidates(dirEntries: string[]): string[] {
-	return dirEntries
-		.filter((e) => !e.startsWith(".") && e !== "node_modules")
-		.map((e) => e.replace(/\.[^.]+$/, "").toLowerCase())
-		.filter((e) => e);
+	return (
+		dirEntries
+			// only .git is off-limits — dotfile configs (.oxlintrc, .githooks) are
+			// real scope targets; filtering them out was the vocabulary lying
+			// about the project. node_modules is never a scope.
+			.filter((e) => e !== ".git" && e !== "node_modules")
+			.map((e) =>
+				e
+					.replace(/^\.+/, "")
+					.replace(/\.[^.]+$/, "")
+					.toLowerCase(),
+			)
+			.filter((e) => e)
+	);
 }
 
 /**

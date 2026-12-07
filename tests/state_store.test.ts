@@ -42,10 +42,23 @@ test("unconfirmed human in blockers — close failure must name what's missing",
 		{ n: 2, kind: "machine", text: "m2" },
 		{ n: 3, kind: "human", text: "human only" },
 	]);
-	state.evidence.push({ id: 1, goalId: 1, mutationSeq: 0, at: "", command: ["node", "x"], exitCode: 0, outputTail: "ok", truncated: false, killed: false });
+	state.evidence.push({
+		id: 1,
+		goalId: 1,
+		mutationSeq: 0,
+		at: "",
+		command: ["node", "x"],
+		exitCode: 0,
+		outputTail: "ok",
+		truncated: false,
+		killed: false,
+	});
 	const report = store.reconcileGoal(state, { humanConfirmed: [] });
 	assert.equal(report.canClose, false);
-	assert.ok(report.blockers.some((b) => b.includes("human confirmation")), `blockers must mention human confirmation, got: ${JSON.stringify(report.blockers)}`);
+	assert.ok(
+		report.blockers.some((b) => b.includes("human confirmation")),
+		`blockers must mention human confirmation, got: ${JSON.stringify(report.blockers)}`,
+	);
 });
 
 test("a goal with only human criteria can close — no machine evidence required", () => {
@@ -109,10 +122,11 @@ test("machine criteria still demand fresh evidence — the fix didn't loosen the
 	store.completeTodo(state, 1);
 	const report = store.reconcileGoal(state, { humanConfirmed: [] });
 	assert.equal(report.canClose, false);
-	assert.ok(report.blockers.some((b) => b.includes("verify")), `blockers must mention verify, got: ${JSON.stringify(report.blockers)}`);
+	assert.ok(
+		report.blockers.some((b) => b.includes("verify")),
+		`blockers must mention verify, got: ${JSON.stringify(report.blockers)}`,
+	);
 });
-
-
 
 test("proof capture — hit verdicts are judged against the full output, not the tail window", () => {
 	// the live failure at 78 tests: the proof-bearing test names scrolled
@@ -120,11 +134,15 @@ test("proof capture — hit verdicts are judged against the full output, not the
 	// convicted an innocent green run
 	const state = structuredClone(EMPTY_STATE);
 	store.createGoal(state, "g", "r");
-	store.activateGoal(state, [
-		{ n: 1, kind: "machine", text: "a", proof: "jargon detector" },
-		{ n: 2, kind: "machine", text: "b", proof: "speech gate" },
-		{ n: 3, kind: "machine", text: "c" },
-	], ["node", "x"]);
+	store.activateGoal(
+		state,
+		[
+			{ n: 1, kind: "machine", text: "a", proof: "jargon detector" },
+			{ n: 2, kind: "machine", text: "b", proof: "speech gate" },
+			{ n: 3, kind: "machine", text: "c" },
+		],
+		["node", "x"],
+	);
 	// full output has the proofs at the top; the tail is filler that pushed them out
 	const filler = "x".repeat(5000);
 	const full = `✔ jargon detector passes\n✔ speech gate passes\n${filler}`;
@@ -141,12 +159,20 @@ test("proof capture — hit verdicts are judged against the full output, not the
 test("proof capture — a genuinely missing proof still convicts", () => {
 	const state = structuredClone(EMPTY_STATE);
 	store.createGoal(state, "g", "r");
-	store.activateGoal(state, [
-		{ n: 1, kind: "machine", text: "a", proof: "never-ran-test" },
-		{ n: 2, kind: "machine", text: "b" },
-		{ n: 3, kind: "machine", text: "c" },
-	], ["node", "x"]);
-	store.recordEvidence(state, { command: ["node", "x"], exitCode: 0, outputTail: "✔ other tests", truncated: false, killed: false }, "✔ other tests");
+	store.activateGoal(
+		state,
+		[
+			{ n: 1, kind: "machine", text: "a", proof: "never-ran-test" },
+			{ n: 2, kind: "machine", text: "b" },
+			{ n: 3, kind: "machine", text: "c" },
+		],
+		["node", "x"],
+	);
+	store.recordEvidence(
+		state,
+		{ command: ["node", "x"], exitCode: 0, outputTail: "✔ other tests", truncated: false, killed: false },
+		"✔ other tests",
+	);
 	const report = store.reconcileGoal(state, { humanConfirmed: [] });
 	const c1 = report.criteriaResults.find((r) => r.n === 1);
 	assert.equal(c1?.verdict, "fail", "missing proof is still a failure — the new mechanism doesn't loosen anything");
@@ -203,11 +229,15 @@ import { readFileSync } from "node:fs";
 function goalState(): LoopState {
 	const state = freshState();
 	store.createGoal(state, "t", "r");
-	store.activateGoal(state, [
-		{ n: 1, kind: "machine", text: "m1" },
-		{ n: 2, kind: "machine", text: "m2" },
-		{ n: 3, kind: "machine", text: "m3" },
-	], ["node", "x"]);
+	store.activateGoal(
+		state,
+		[
+			{ n: 1, kind: "machine", text: "m1" },
+			{ n: 2, kind: "machine", text: "m2" },
+			{ n: 3, kind: "machine", text: "m3" },
+		],
+		["node", "x"],
+	);
 	return state;
 }
 
@@ -223,10 +253,7 @@ test("detectCycle catches a real cycle through existing tasks", () => {
 test("batch create rejects forward and mutual intra-batch references", () => {
 	const fwd = applyTodoMutation([], "add", {
 		goalId: 1,
-		items: [
-			{ text: "first", blockedBy: [2] },
-			{ text: "second" },
-		],
+		items: [{ text: "first", blockedBy: [2] }, { text: "second" }],
 	});
 	assert.equal(fwd.op.kind, "error");
 	const self = applyTodoMutation([], "add", {
@@ -239,10 +266,7 @@ test("batch create rejects forward and mutual intra-batch references", () => {
 test("batch create accepts backward intra-batch dependencies — plans are chains", () => {
 	const r = applyTodoMutation([], "add", {
 		goalId: 1,
-		items: [
-			{ text: "first" },
-			{ text: "second", blockedBy: [1] },
-		],
+		items: [{ text: "first" }, { text: "second", blockedBy: [1] }],
 	});
 	assert.equal(r.op.kind, "add");
 });
@@ -354,8 +378,18 @@ test("branch mode commit hint fires only when branch-mode active and tree dirty"
 	const s = () => {
 		const st = freshState();
 		st.goal = {
-			id: 1, kind: "development", title: "t", requirement: "r", criteria: [], criteriaFrozen: true, amendments: [],
-			status: "active", createdAt: "", branchMode: true, branchName: "loop/1-t", baseBranch: "main",
+			id: 1,
+			kind: "development",
+			title: "t",
+			requirement: "r",
+			criteria: [],
+			criteriaFrozen: true,
+			amendments: [],
+			status: "active",
+			createdAt: "",
+			branchMode: true,
+			branchName: "loop/1-t",
+			baseBranch: "main",
 		};
 		return st;
 	};
@@ -376,8 +410,15 @@ test("write gate — no goal blocks, quick mode exempts, step-less goal blocks",
 	assert.equal(decideWriteGate(bare, true), null, "quick mode is the user's exemption");
 	const st = freshState();
 	st.goal = {
-		id: 1, kind: "development", title: "t", requirement: "r", criteria: [], criteriaFrozen: true, amendments: [],
-		status: "active", createdAt: "",
+		id: 1,
+		kind: "development",
+		title: "t",
+		requirement: "r",
+		criteria: [],
+		criteriaFrozen: true,
+		amendments: [],
+		status: "active",
+		createdAt: "",
 	};
 	assert.ok(decideWriteGate(st, false)?.includes("no steps"), "active but step-less → blocked");
 	st.todos.push({ id: 1, goalId: 1, text: "step", status: "pending", createdAt: "", blockedBy: [], rework: false } as never);

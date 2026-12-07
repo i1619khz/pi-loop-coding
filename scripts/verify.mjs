@@ -99,7 +99,27 @@ if (log.code !== 0) {
 	}
 }
 
-// 4. structure conformity — sources under src/, tests under tests/, nothing
+// 4. oxlint + oxfmt — a config nobody runs is no config (project lesson).
+// Both print stable named tails so acceptance proofs can anchor on them.
+{
+	const lint = run("npx", ["oxlint"]);
+	if (lint.code !== 0) {
+		process.stdout.write(lint.out.split("\n").slice(0, 30).join("\n"));
+		console.error("oxlint failed");
+		failed = true;
+	} else {
+		console.log("oxlint clean");
+	}
+	const fmt = run("npx", ["oxfmt", "--check", "."]);
+	if (fmt.code !== 0) {
+		console.error("oxfmt check failed — run: npx oxfmt .");
+		failed = true;
+	} else {
+		console.log("oxfmt clean");
+	}
+}
+
+// 5. structure conformity — sources under src/, tests under tests/, nothing
 // stray at the root. Named output so acceptance proofs can anchor on it.
 {
 	const fs = await import("node:fs");

@@ -26,11 +26,15 @@ test("write gate reaches edit and write — refusal comes back as an error", asy
 	const write = tools.find((t) => t.name === "write");
 	assert.ok(edit && write, "edit and write are registered");
 
-	const editResult = await edit.execute("id", { i: "改文件:测试", path: "x.ts", oldText: "a", newText: "b" }, undefined, undefined, { cwd: process.cwd() });
+	const editResult = await edit.execute("id", { i: "改文件:测试", path: "x.ts", oldText: "a", newText: "b" }, undefined, undefined, {
+		cwd: process.cwd(),
+	});
 	assert.equal(editResult.isError, true, "edit refused");
 	assert.ok(String(editResult.content?.[0]?.text).includes("blocked edit"));
 
-	const writeResult = await write.execute("id", { i: "写文件:测试", path: "x.ts", content: "hello" }, undefined, undefined, { cwd: process.cwd() });
+	const writeResult = await write.execute("id", { i: "写文件:测试", path: "x.ts", content: "hello" }, undefined, undefined, {
+		cwd: process.cwd(),
+	});
 	assert.equal(writeResult.isError, true, "write refused");
 	assert.ok(String(writeResult.content?.[0]?.text).includes("blocked write"));
 });
@@ -42,7 +46,9 @@ test("write gate leaves read alone — it only guards mutations", async () => {
 	// The gate is never consulted for read: its execute runs the real tool.
 	// A missing file produces an error from the tool itself, not the gate.
 	try {
-		const result = await read.execute("id", { i: "读文件:测试", path: "definitely-not-here.txt" }, undefined, undefined, { cwd: process.cwd() });
+		const result = await read.execute("id", { i: "读文件:测试", path: "definitely-not-here.txt" }, undefined, undefined, {
+			cwd: process.cwd(),
+		});
 		assert.ok(!String(result?.content?.[0]?.text ?? "").includes("blocked"), "read must not be stopped by the write gate");
 	} catch {
 		// A tool-level failure is fine — the point is the gate didn't answer.

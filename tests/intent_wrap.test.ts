@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { composeIntentPrefix, wrapRenderCall } from "../src/intent/wrap.ts";
+import { wrapRenderCall } from "../src/intent/wrap.ts";
 import { Text } from "@earendil-works/pi-tui";
 
 function fakeTheme() {
@@ -12,7 +12,7 @@ function renderToLines(component: { render(width: number): string[] }): string {
 }
 
 test("intent renders above original — first line is intent, original content preserved below", () => {
-	const downstream = (args: Record<string, unknown>, theme: ReturnType<typeof fakeTheme>) => {
+	const downstream = (args: Record<string, unknown>, _theme: ReturnType<typeof fakeTheme>) => {
 		return new Text(`read ${args.path}`, 0, 0);
 	};
 	const wrapped = wrapRenderCall("read", downstream);
@@ -69,7 +69,11 @@ test("repaint cycle survives — downstream never sees our VStack as lastCompone
 		},
 	};
 	const out = intentRendererResolver("bash", () => builtInLike as never)!;
-	const renderCall = out!.renderCall as (a: Record<string, unknown>, t: ReturnType<typeof fakeTheme>, c: { lastComponent?: unknown }) => { render(w: number): string[] };
+	const renderCall = out!.renderCall as (
+		a: Record<string, unknown>,
+		t: ReturnType<typeof fakeTheme>,
+		c: { lastComponent?: unknown },
+	) => { render(w: number): string[] };
 
 	// pi's repaint loop: second pass hands back OUR previous component.
 	const first = renderCall({ i: "跑验证", command: "npm test" }, fakeTheme(), {});

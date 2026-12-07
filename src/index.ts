@@ -21,7 +21,15 @@ import { registerCommitTool } from "./tool-commit.ts";
 import { registerPromptSections } from "./prompt-sections.ts";
 import { registerGates } from "./gates.ts";
 import { registerCompactGuard } from "./compact-guard.ts";
-import { applyUserVerdict, closeAcceptanceGoal, decideWriteGate, parseUserVerdictCommand, registerAction, registerMutation, resolveVerdictTargets } from "./state/store.ts";
+import {
+	applyUserVerdict,
+	closeAcceptanceGoal,
+	decideWriteGate,
+	parseUserVerdictCommand,
+	registerAction,
+	registerMutation,
+	resolveVerdictTargets,
+} from "./state/store.ts";
 import { projectToFile } from "./persist/projection.ts";
 import { intentRendererResolver, registerIntentWrappedTools } from "./intent/wrap.ts";
 import { loopToolRendererResolver } from "./render/loop-render.ts";
@@ -49,7 +57,14 @@ async function runVerdictPicker(rt: Runtime, ctx: ExtensionCommandContext, kind:
 			render(width: number): string[] {
 				if (cachedLines && cachedWidth === width) return cachedLines;
 				cachedWidth = width;
-				cachedLines = composeJudgeLines(items, cursor, chosen, theme as unknown as { fg(color: string, text: string): string }, width, kind);
+				cachedLines = composeJudgeLines(
+					items,
+					cursor,
+					chosen,
+					theme as unknown as { fg(color: string, text: string): string },
+					width,
+					kind,
+				);
 				return cachedLines;
 			},
 			handleInput(data: string): void {
@@ -147,88 +162,88 @@ export default function loopCoding(pi: ExtensionAPI) {
 	pi.on("session_tree", async (_event, ctx) => rt.reconstruct(ctx));
 
 	const loopHandler = async (args: string | undefined, ctx: ExtensionCommandContext): Promise<void> => {
-			// /loop quick — the user's own exemption hatch: small work (a typo,
-			// a one-line tweak) proceeds without goal/branch/todos. Only the
-			// user types it; the model can't self-declare smallness. Toggling
-			// off is the same command again — visible in the widget while on.
-			if ((args ?? "").trim() === "quick") {
-				rt.quickMode = !rt.quickMode;
-				rt.updateWidget(ctx);
-				ctx.ui.notify(
-					rt.quickMode
-						? "⚡ quick 模式开了:小修小补不用建 goal。再敲一次 /loop quick 关上。"
-						: "quick 模式关了:写操作重新需要 active goal。",
-					"info",
-				);
+		// /loop quick — the user's own exemption hatch: small work (a typo,
+		// a one-line tweak) proceeds without goal/branch/todos. Only the
+		// user types it; the model can't self-declare smallness. Toggling
+		// off is the same command again — visible in the widget while on.
+		if ((args ?? "").trim() === "quick") {
+			rt.quickMode = !rt.quickMode;
+			rt.updateWidget(ctx);
+			ctx.ui.notify(
+				rt.quickMode
+					? "⚡ quick 模式开了:小修小补不用建 goal。再敲一次 /loop quick 关上。"
+					: "quick 模式关了:写操作重新需要 active goal。",
+				"info",
+			);
+			return;
+		}
+		// /loop pass <id> · /loop fail <id> <reason> — the user's verdict on
+		// acceptance steps. The model can write the checklist but never close
+		// an item; this command is the only door. It must work even when the
+		// development goal is already closed.
+		const verdict = parseUserVerdictCommand(args ?? "");
+		if (verdict) {
+			if (verdict.kind === "error") {
+				ctx.ui.notify(verdict.message, "warning");
 				return;
 			}
-			// /loop pass <id> · /loop fail <id> <reason> — the user's verdict on
-			// acceptance steps. The model can write the checklist but never close
-			// an item; this command is the only door. It must work even when the
-			// development goal is already closed.
-			const verdict = parseUserVerdictCommand(args ?? "");
-			if (verdict) {
-				if (verdict.kind === "error") {
-					ctx.ui.notify(verdict.message, "warning");
-					return;
-				}
-				const targets = resolveVerdictTargets(rt.state, verdict.ids);
-				if (targets.length === 0) {
-					ctx.ui.notify("没有待判定的验收项。", "info");
-					return;
-				}
-				const results = targets.map((id) => ({
-					id,
-					result: applyUserVerdict(rt.state, id, verdict.kind, verdict.kind === "fail" ? verdict.reason : undefined),
-				}));
-				const done = results.filter((x) => x.result.ok);
-				const missed = results.filter((x) => !x.result.ok);
-				rt.persist();
-				projectToFile(rt.state, ctx.cwd).catch(() => {});
-				rt.updateWidget(ctx);
-				const lines: string[] = [];
-				if (done.length > 0) {
-					lines.push(`✅ ${verdict.kind === "pass" ? "通过" : "打回"} ${done.length} 条:${done.map((x) => `#${x.id}`).join(" ")}`);
-				}
-				if (missed.length > 0) {
-					lines.push(`⚠️ ${missed.length} 条没动:${missed.map((x) => `#${x.id} ${!x.result.ok ? x.result.error : ""}`).join("; ")}`);
-				}
-				ctx.ui.notify(lines.join("\n"), "info");
+			const targets = resolveVerdictTargets(rt.state, verdict.ids);
+			if (targets.length === 0) {
+				ctx.ui.notify("没有待判定的验收项。", "info");
 				return;
 			}
-			// /loop close — the user closes their own inbox. The development goal
-			// is the model's to close; this command is for the acceptance side,
-			// and it refuses while any item still lacks a verdict.
-			if ((args ?? "").trim() === "close") {
-				const acc = rt.state?.acceptance;
-				if (!acc || acc.status !== "active") {
-					ctx.ui.notify("没有开着的验收目标可关。", "info");
-					return;
-				}
-				const open = rt.state.todos.filter((t) => t.goalId === acc.id && (t.status === "pending" || t.status === "in_progress"));
-				if (open.length > 0) {
-					ctx.ui.notify(`还有 ${open.length} 条验收项没有结论,先用 /loop pass 或 /loop fail 判定。`, "warning");
-					return;
-				}
-				const failed = rt.state.todos.filter((t) => t.origin === "acceptance" && t.status === "voided");
-				if (failed.length > 0) {
-					ctx.ui.notify(`还有 ${failed.length} 条打回项没处理,修完重判或用 /loop pass 改判后才能关。`, "warning");
-					return;
-				}
-				closeAcceptanceGoal(rt.state);
-				rt.persist();
-				projectToFile(rt.state, ctx.cwd).catch(() => {});
-				rt.updateWidget(ctx);
-				ctx.ui.notify(`✅ 验收目标 #${acc.id} 关闭。`, "info");
-				return;
+			const results = targets.map((id) => ({
+				id,
+				result: applyUserVerdict(rt.state, id, verdict.kind, verdict.kind === "fail" ? verdict.reason : undefined),
+			}));
+			const done = results.filter((x) => x.result.ok);
+			const missed = results.filter((x) => !x.result.ok);
+			rt.persist();
+			projectToFile(rt.state, ctx.cwd).catch(() => {});
+			rt.updateWidget(ctx);
+			const lines: string[] = [];
+			if (done.length > 0) {
+				lines.push(`✅ ${verdict.kind === "pass" ? "通过" : "打回"} ${done.length} 条:${done.map((x) => `#${x.id}`).join(" ")}`);
 			}
-			const goal = rt.state?.goal;
+			if (missed.length > 0) {
+				lines.push(`⚠️ ${missed.length} 条没动:${missed.map((x) => `#${x.id} ${!x.result.ok ? x.result.error : ""}`).join("; ")}`);
+			}
+			ctx.ui.notify(lines.join("\n"), "info");
+			return;
+		}
+		// /loop close — the user closes their own inbox. The development goal
+		// is the model's to close; this command is for the acceptance side,
+		// and it refuses while any item still lacks a verdict.
+		if ((args ?? "").trim() === "close") {
 			const acc = rt.state?.acceptance;
-			if (!goal && !acc) {
-				ctx.ui.notify("loop-coding:当前没有目标。让模型 create_goal 开始。", "info");
+			if (!acc || acc.status !== "active") {
+				ctx.ui.notify("没有开着的验收目标可关。", "info");
 				return;
 			}
-			ctx.ui.notify(composeLoopStatusText(rt.state), "info");
+			const open = rt.state.todos.filter((t) => t.goalId === acc.id && (t.status === "pending" || t.status === "in_progress"));
+			if (open.length > 0) {
+				ctx.ui.notify(`还有 ${open.length} 条验收项没有结论,先用 /loop pass 或 /loop fail 判定。`, "warning");
+				return;
+			}
+			const failed = rt.state.todos.filter((t) => t.origin === "acceptance" && t.status === "voided");
+			if (failed.length > 0) {
+				ctx.ui.notify(`还有 ${failed.length} 条打回项没处理,修完重判或用 /loop pass 改判后才能关。`, "warning");
+				return;
+			}
+			closeAcceptanceGoal(rt.state);
+			rt.persist();
+			projectToFile(rt.state, ctx.cwd).catch(() => {});
+			rt.updateWidget(ctx);
+			ctx.ui.notify(`✅ 验收目标 #${acc.id} 关闭。`, "info");
+			return;
+		}
+		const goal = rt.state?.goal;
+		const acc = rt.state?.acceptance;
+		if (!goal && !acc) {
+			ctx.ui.notify("loop-coding:当前没有目标。让模型 create_goal 开始。", "info");
+			return;
+		}
+		ctx.ui.notify(composeLoopStatusText(rt.state), "info");
 	};
 
 	pi.registerCommand("loop", {

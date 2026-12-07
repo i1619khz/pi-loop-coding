@@ -10,6 +10,7 @@
 ✅ 可用阶段:goal/todo 全流程、分支模式、写入门禁、工作日志账本、commit 工具、界面渲染、说话检查均已落地。设计共识见 `docs/design/`,按编号阅读。
 
 **机制清单**:
+
 - loop 工具注册(14 action)、goal/todo 数据模型、分支感知状态重建;
 - 写入门禁:没有 active goal 或 goal 没有步骤时,edit/write/commit 被拒绝(用户的 /loop quick 例外);
 - 意图声明:`i` 参数 schema 强制必填,模型自动以中文「动作:细节」格式填写;
@@ -29,17 +30,17 @@ pi -e ./src/index.ts      # 在本仓库目录直接加载测试
 
 ## 设计文档索引
 
-| 文档 | 主题 | 状态 |
-|---|---|---|
-| [00-core-philosophy](docs/design/00-core-philosophy.md) | 总纲:固定约束不固定动作;能力可信应用不稳;显式化义务;漂移四机制 | ✅ 已确认 |
-| [01-todo-step-ledger](docs/design/01-todo-step-ledger.md) | todo 的三重身份:参照系/意图声明/执行合同 | ✅ 已确认 |
-| [02-intent-declaration](docs/design/02-intent-declaration.md) | 工具调用强制意图参数(oh-my-pi 解剖+移植方案);母语化;漂移信号源 | ✅ 已确认方向 |
-| [03-todo-persistence](docs/design/03-todo-persistence.md) | .loop-coding/todo/ 按日持久化:投影非权威;跨会话 episodic memory | ✅ 已确认方向 |
-| [04-goal-hierarchy](docs/design/04-goal-hierarchy.md) | goal 层级:任务卡激活态;单活跃;关闭靠对账;孤儿 todo 禁止 | ✅ 已确认方向 |
-| [05-acceptance-criteria](docs/design/05-acceptance-criteria.md) | 验收标准:验证方式标签强制(machine/review/human);冻结与修订协议 | ✅ 已确认方向 |
-| [06-harvest-map](docs/design/06-harvest-map.md) | 抄写边界:抄机器,写政策 | ✅ 已定稿 |
-| [07-e2e-findings](docs/design/07-e2e-findings.md) | 首轮端到端实测发现 | ✅ 已记录 |
-| [08-development-vs-acceptance](docs/design/08-development-vs-acceptance.md) | 开发目标与验收目标:两个判断,两个关门人 | ✅ 已确认 |
+| 文档                                                                        | 主题                                                            | 状态          |
+| --------------------------------------------------------------------------- | --------------------------------------------------------------- | ------------- |
+| [00-core-philosophy](docs/design/00-core-philosophy.md)                     | 总纲:固定约束不固定动作;能力可信应用不稳;显式化义务;漂移四机制  | ✅ 已确认     |
+| [01-todo-step-ledger](docs/design/01-todo-step-ledger.md)                   | todo 的三重身份:参照系/意图声明/执行合同                        | ✅ 已确认     |
+| [02-intent-declaration](docs/design/02-intent-declaration.md)               | 工具调用强制意图参数(oh-my-pi 解剖+移植方案);母语化;漂移信号源  | ✅ 已确认方向 |
+| [03-todo-persistence](docs/design/03-todo-persistence.md)                   | .loop-coding/todo/ 按日持久化:投影非权威;跨会话 episodic memory | ✅ 已确认方向 |
+| [04-goal-hierarchy](docs/design/04-goal-hierarchy.md)                       | goal 层级:任务卡激活态;单活跃;关闭靠对账;孤儿 todo 禁止         | ✅ 已确认方向 |
+| [05-acceptance-criteria](docs/design/05-acceptance-criteria.md)             | 验收标准:验证方式标签强制(machine/review/human);冻结与修订协议  | ✅ 已确认方向 |
+| [06-harvest-map](docs/design/06-harvest-map.md)                             | 抄写边界:抄机器,写政策                                          | ✅ 已定稿     |
+| [07-e2e-findings](docs/design/07-e2e-findings.md)                           | 首轮端到端实测发现                                              | ✅ 已记录     |
+| [08-development-vs-acceptance](docs/design/08-development-vs-acceptance.md) | 开发目标与验收目标:两个判断,两个关门人                          | ✅ 已确认     |
 
 ## 待讨论议题(按优先级)
 

@@ -109,12 +109,7 @@ export interface TodoMutationParams {
  * backward-only references make cycles structurally impossible.
  * Forward references and mutual references stay rejected.
  */
-function validateDeps(
-	todos: Todo[],
-	blockedBy: number[] | undefined,
-	batchIds: readonly number[],
-	ownIndex: number,
-): string | undefined {
+function validateDeps(todos: Todo[], blockedBy: number[] | undefined, batchIds: readonly number[], ownIndex: number): string | undefined {
 	if (!blockedBy?.length) return undefined;
 	for (const dep of blockedBy) {
 		const batchPos = batchIds.indexOf(dep);
@@ -181,7 +176,9 @@ export function applyTodoMutation(todos: Todo[], action: TodoAction, params: Tod
 			if (!isTransitionValid(t.status, "in_progress")) {
 				return errorResult(
 					todos,
-					t.status === "completed" ? `todo #${t.id} 已完成——完成是单向的,不可复活。返工请追加新步骤。` : `todo #${t.id} 状态是 ${t.status},只有 pending 可以开始。`,
+					t.status === "completed"
+						? `todo #${t.id} 已完成——完成是单向的,不可复活。返工请追加新步骤。`
+						: `todo #${t.id} 状态是 ${t.status},只有 pending 可以开始。`,
 				);
 			}
 			// Dependency blocking: the graph bites here, nowhere else.

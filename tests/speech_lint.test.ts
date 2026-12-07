@@ -1,6 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { collectAssistantSpeech, composeInputRefusal, composeJargonNudge, composeSpeechPrompt, jargonLedgerDetails, scanJargon, scanJargonFields } from "../src/speech/lint.ts";
+import {
+	collectAssistantSpeech,
+	composeInputRefusal,
+	composeJargonNudge,
+	composeSpeechPrompt,
+	jargonLedgerDetails,
+	scanJargon,
+	scanJargonFields,
+} from "../src/speech/lint.ts";
 import { readFileSync } from "node:fs";
 
 test("jargon detector hits curated words with context", () => {
@@ -39,11 +47,14 @@ test("citation exemption — quoted jargon is not usage", () => {
 	assert.ok(scanJargon("我们要赋能团队,拉通各方").length >= 1, "bare usage still hits");
 	// mixed: cited one exempt, bare one hits
 	const mixed = scanJargon("「赋能」这个词不许用,所以我们不能拉通。");
-	assert.deepEqual(mixed.map((h) => h.word), ["拉通"]);
+	assert.deepEqual(
+		mixed.map((h) => h.word),
+		["拉通"],
+	);
 });
 
 test("citation exemption — straight and curly quotes count as citation too", () => {
-	assert.equal(scanJargon("所谓\"组合拳\"就是指这个").length, 0);
+	assert.equal(scanJargon('所谓"组合拳"就是指这个').length, 0);
 	assert.equal(scanJargon("所谓“一站式”就是指那个").length, 0);
 	assert.equal(scanJargon("组合拳本身出现没有引号").length, 1, "bare still hits");
 });
@@ -52,7 +63,13 @@ test("collectAssistantSpeech — only assistant text after the last user message
 	const messages = [
 		{ role: "user", content: "你好" },
 		{ role: "assistant", content: [{ type: "text", text: "第一句。" }] },
-		{ role: "assistant", content: [{ type: "text", text: "第二句。" }, { type: "toolCall", name: "bash" }] },
+		{
+			role: "assistant",
+			content: [
+				{ type: "text", text: "第二句。" },
+				{ type: "toolCall", name: "bash" },
+			],
+		},
 		{ role: "toolResult", content: "noise" },
 	];
 	const speech = collectAssistantSpeech(messages);
@@ -96,7 +113,11 @@ test("gate nudge boundary — dirty rewrite still caught", () => {
 		{ role: "assistant", content: "换个说法还是要拉通各方" },
 	];
 	const hits = scanJargon(collectAssistantSpeech(messages));
-	assert.deepEqual(hits.map((h) => h.word), ["拉通"], "jargon in the rewrite itself still hits");
+	assert.deepEqual(
+		hits.map((h) => h.word),
+		["拉通"],
+		"jargon in the rewrite itself still hits",
+	);
 });
 
 test("speech prompt — word list absent until offense, named precisely after", () => {
@@ -152,7 +173,10 @@ test("input lint — jargon in written-down text is caught per field", () => {
 	]);
 	assert.equal(results.length, 2, "only the contaminated fields get flagged");
 	assert.deepEqual(results[0].label, "requirement");
-	assert.deepEqual(results[0].hits.map((h) => h.word), ["赋能"]);
+	assert.deepEqual(
+		results[0].hits.map((h) => h.word),
+		["赋能"],
+	);
 	assert.equal(results[1].label, "todo 2");
 	// 「对齐」is deliberately unlisted — memory/byte alignment is legitimate
 	// technical usage; the test above proves the exclusion holds in the lint

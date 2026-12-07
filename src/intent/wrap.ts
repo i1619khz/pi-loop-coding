@@ -43,7 +43,6 @@ export function intentPromptGuideline(lang: IntentLanguage): string {
 		: "Every tool call must include the i parameter: concise «Label: detail» in the user's language, stating what this step does and which part of the goal it serves.";
 }
 
-
 /**
  * Compose the intent line shown above every tool call. Pure and exported
  * for tests: the line is dim so it reads as annotation, not content.
@@ -157,7 +156,12 @@ export function registerIntentWrappedTools(
 	onIntent?: (toolName: string, intent: string) => void,
 	writeGate?: (toolName: string) => string | null,
 ): void {
-	for (const factory of [createReadToolDefinition, createBashToolDefinition, createEditToolDefinition, createWriteToolDefinition] as const) {
+	for (const factory of [
+		createReadToolDefinition,
+		createBashToolDefinition,
+		createEditToolDefinition,
+		createWriteToolDefinition,
+	] as const) {
 		const original = factory(cwd);
 		const wrapped = wrapWithIntent(factory, cwd, lang);
 		if (onIntent || writeGate) {

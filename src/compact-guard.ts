@@ -12,13 +12,19 @@
 import type { Runtime } from "./runtime.ts";
 
 export function registerCompactGuard(rt: Runtime) {
-	rt.pi.on("session_before_compact", async (event) => {
+	rt.pi.on("session_before_compact", async (_event) => {
 		const goal = rt.state?.goal;
 		if (!goal || goal.status === "draft") return undefined; // nothing at stake
 		const todos = rt.state.todos.filter((t) => t.goalId === goal.id);
 		const ledgerLines = todos.map((t) => {
 			const mark =
-				t.status === "completed" ? "done" : t.status === "in_progress" ? "doing" : t.status === "voided" ? `voided (reason: ${t.voidReason})` : "pending";
+				t.status === "completed"
+					? "done"
+					: t.status === "in_progress"
+						? "doing"
+						: t.status === "voided"
+							? `voided (reason: ${t.voidReason})`
+							: "pending";
 			return `#${t.id} ${t.text} —— ${mark}`;
 		});
 		const verifyLines = rt.state.evidence
@@ -48,7 +54,7 @@ export function registerCompactGuard(rt: Runtime) {
 	// Deliver the stash at the first run after compaction as a hidden context
 	// message — the documented channel the model actually sees (plain custom
 	// entries are state archives, not context). One-shot.
-	rt.pi.on("before_agent_start", async (event) => {
+	rt.pi.on("before_agent_start", async (_event) => {
 		if (!rt.pendingVerbatimBlock) return undefined;
 		const block = rt.pendingVerbatimBlock;
 		rt.pendingVerbatimBlock = undefined;

@@ -30,7 +30,11 @@ test("commit shows the assembled head — type, scope and subject", () => {
 
 test("renderers via chain — resolver claims only loop/commit, passes others through", () => {
 	const base = { renderCall: "downstream" };
-	assert.equal(loopToolRendererResolver("read", () => base as never), base, "other tools untouched");
+	assert.equal(
+		loopToolRendererResolver("read", () => base as never),
+		base,
+		"other tools untouched",
+	);
 	const loopOut = loopToolRendererResolver("loop", () => base as never)!;
 	assert.ok(loopOut.renderCall, "loop gets a renderCall");
 	assert.ok(!("renderResult" in loopOut), "no renderResult override — results render as-is");

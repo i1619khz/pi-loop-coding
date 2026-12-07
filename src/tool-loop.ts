@@ -76,7 +76,9 @@ export function registerLoopTool(rt: Runtime) {
 				{ description: "action type" },
 			),
 			title: Type.Optional(Type.String({ description: "goal title (create_goal)" })),
-			requirement: Type.Optional(Type.String({ description: "restated requirement: what the user actually wants, in the user's own words (create_goal)" })),
+			requirement: Type.Optional(
+				Type.String({ description: "restated requirement: what the user actually wants, in the user's own words (create_goal)" }),
+			),
 			understood: Type.Optional(
 				Type.String({
 					description:
@@ -94,10 +96,15 @@ export function registerLoopTool(rt: Runtime) {
 						"goal kind (create_goal): development = the model closes it on code evidence; acceptance = the user tries each todo and gives the verdict",
 				}),
 			),
-			criteria: Type.Optional(Type.Array(CriterionSchema, { description: "3-7 acceptance criteria, each with a kind label (activate_goal/amend_criteria)" })),
+			criteria: Type.Optional(
+				Type.Array(CriterionSchema, {
+					description: "3-7 acceptance criteria, each with a kind label (activate_goal/amend_criteria)",
+				}),
+			),
 			acceptance: Type.Optional(
 				Type.Array(Type.String(), {
-					description: "acceptance items handed to the user at close_goal (development goals): what the user should try, each as «动作 → 预期»",
+					description:
+						"acceptance items handed to the user at close_goal (development goals): what the user should try, each as «动作 → 预期»",
 				}),
 			),
 			target: Type.Optional(
@@ -106,10 +113,19 @@ export function registerLoopTool(rt: Runtime) {
 						"which goal to close (close_goal): development = the model's, on code evidence; acceptance = the user's inbox, only after every step has a verdict. Default development.",
 				}),
 			),
-			verifyCommand: Type.Optional(Type.Array(Type.String(), { description: "verify command as argv array, e.g. [\"npm\",\"test\"] (activate_goal)" })),
-			branchMode: Type.Optional(Type.Boolean({ description: "branch mode: one goal one branch, review is PR-scoped. DEFAULT ON — pass false only for light work or non-git directories (activate_goal)" })),
+			verifyCommand: Type.Optional(
+				Type.Array(Type.String(), { description: 'verify command as argv array, e.g. ["npm","test"] (activate_goal)' }),
+			),
+			branchMode: Type.Optional(
+				Type.Boolean({
+					description:
+						"branch mode: one goal one branch, review is PR-scoped. DEFAULT ON — pass false only for light work or non-git directories (activate_goal)",
+				}),
+			),
 			what: Type.Optional(Type.String({ description: "what the amendment changes (amend_criteria)" })),
-			why: Type.Optional(Type.String({ description: "the reason — required when abandoning or amending, silent changes are illegal" })),
+			why: Type.Optional(
+				Type.String({ description: "the reason — required when abandoning or amending, silent changes are illegal" }),
+			),
 			todos: Type.Optional(
 				Type.Array(
 					Type.Union([
@@ -118,10 +134,18 @@ export function registerLoopTool(rt: Runtime) {
 							text: Type.String({ description: "step text" }),
 							activeForm: Type.Optional(Type.String({ description: "in-progress display text, e.g. 'writing the tests'" })),
 							description: Type.Optional(Type.String({ description: "detailed explanation" })),
-							blockedBy: Type.Optional(Type.Array(Type.Number(), { description: "prerequisite step ids — this step can't start before they complete. Cannot reference same-batch steps" })),
+							blockedBy: Type.Optional(
+								Type.Array(Type.Number(), {
+									description:
+										"prerequisite step ids — this step can't start before they complete. Cannot reference same-batch steps",
+								}),
+							),
 						}),
 					]),
-					{ description: "step list (add_todos): plain strings for simple steps, objects when you need dependencies or display text" },
+					{
+						description:
+							"step list (add_todos): plain strings for simple steps, objects when you need dependencies or display text",
+					},
 				),
 			),
 			rework: Type.Optional(Type.Boolean({ description: "whether these are rework additions (add_todos)" })),
@@ -143,7 +167,8 @@ export function registerLoopTool(rt: Runtime) {
 
 			switch (params.action) {
 				case "create_goal": {
-					if (!params.title || !params.requirement) return fail("create_goal needs title and requirement (the restated requirement).");
+					if (!params.title || !params.requirement)
+						return fail("create_goal needs title and requirement (the restated requirement).");
 					if (!params.understood || !params.notDoing) {
 						return fail(
 							"create_goal needs understood (what the user wants, in your words) and notDoing (what this goal won't do) — the user confirms both before the goal exists.",
@@ -176,7 +201,9 @@ export function registerLoopTool(rt: Runtime) {
 							return fail(`user wrote: ${answer.text} — adjust understood/notDoing and create_goal again.`);
 						}
 						if (answer.label === "不对，理解错了") {
-							return fail("user said the understanding is wrong — ask what's off, then create_goal again with the corrected understood/notDoing.");
+							return fail(
+								"user said the understanding is wrong — ask what's off, then create_goal again with the corrected understood/notDoing.",
+							);
 						}
 						if (answer.label === "对，但范围要改") {
 							return fail("user said the scope needs changing — adjust notDoing and create_goal again.");
@@ -189,7 +216,9 @@ export function registerLoopTool(rt: Runtime) {
 						if (!params.todos?.length) {
 							return fail("an acceptance goal starts with its trial list — pass todos, each as «动作 → 预期».");
 						}
-						const itemCheck = validateAcceptanceItems(params.todos.map((entry) => (typeof entry === "string" ? entry : entry.text)));
+						const itemCheck = validateAcceptanceItems(
+							params.todos.map((entry) => (typeof entry === "string" ? entry : entry.text)),
+						);
 						if (!itemCheck.ok) return fail(itemCheck.error);
 					}
 					const r = createGoal(state, params.title, params.requirement, kind);
@@ -198,10 +227,16 @@ export function registerLoopTool(rt: Runtime) {
 						const items = (params.todos ?? []).map((entry) => (typeof entry === "string" ? entry : entry.text));
 						const add = addAcceptanceItems(state, items);
 						if (!add.ok) return fail(add.error);
-						return done(`🧪 acceptance goal #${r.goal.id} created with ${items.length} item(s). The user closes each with /loop pass or /loop fail.`);
+						return done(
+							`🧪 acceptance goal #${r.goal.id} created with ${items.length} item(s). The user closes each with /loop pass or /loop fail.`,
+						);
 					}
-					const confirmedNote = ctx.hasUI ? "" : "\n(not confirmed — no interactive UI; tell the user what you understood and what you're not doing)";
-					return done(`📋 goal draft #${r.goal.id} created: "${r.goal.title}"${confirmedNote}\nNext: recon/ask if needed, then activate_goal to freeze acceptance criteria.`);
+					const confirmedNote = ctx.hasUI
+						? ""
+						: "\n(not confirmed — no interactive UI; tell the user what you understood and what you're not doing)";
+					return done(
+						`📋 goal draft #${r.goal.id} created: "${r.goal.title}"${confirmedNote}\nNext: recon/ask if needed, then activate_goal to freeze acceptance criteria.`,
+					);
 				}
 				case "activate_goal": {
 					// Check everything BEFORE any side effect. A refused activation
@@ -213,10 +248,14 @@ export function registerLoopTool(rt: Runtime) {
 					const critLint = scanJargonFields(criteria.map((c) => [`criterion ${c.n}`, c.text] as [string, string]));
 					if (critLint.length > 0) return fail(composeInputRefusal(critLint));
 					if (!params.todos?.length) {
-						return fail("activation needs the first batch of steps — pass todos with activate_goal (more can be added later with add_todos). A goal without a plan isn't a plan.");
+						return fail(
+							"activation needs the first batch of steps — pass todos with activate_goal (more can be added later with add_todos). A goal without a plan isn't a plan.",
+						);
 					}
 					const todoLintA = scanJargonFields(
-						params.todos.map((entry, i) => [`todo ${i + 1}`, typeof entry === "string" ? entry : entry.text] as [string, string]),
+						params.todos.map(
+							(entry, i) => [`todo ${i + 1}`, typeof entry === "string" ? entry : entry.text] as [string, string],
+						),
 					);
 					if (todoLintA.length > 0) return fail(composeInputRefusal(todoLintA));
 
@@ -235,7 +274,9 @@ export function registerLoopTool(rt: Runtime) {
 							// Skip but SAY it; silent fallback is the one illegal move.
 							branchSkippedReason = "not a git repo — branch mode skipped";
 						} else if (st.dirty) {
-							return fail("the working tree has uncommitted changes — branch mode requires a clean start, commit or stash before activating.");
+							return fail(
+								"the working tree has uncommitted changes — branch mode requires a clean start, commit or stash before activating.",
+							);
 						} else {
 							const goalId = state.goal?.id ?? state.nextGoalId;
 							const branchName = goalBranchName(goalId, state.goal?.title ?? "goal");
@@ -246,30 +287,42 @@ export function registerLoopTool(rt: Runtime) {
 					}
 					const r = activateGoal(state, criteria, params.verifyCommand, branchOpts);
 					if (!r.ok) return fail(r.error);
-					const addR = addTodos(state, params.todos.map((entry) => (typeof entry === "string" ? { text: entry } : { ...entry })));
+					const addR = addTodos(
+						state,
+						params.todos.map((entry) => (typeof entry === "string" ? { text: entry } : { ...entry })),
+					);
 					if (!addR.ok) return fail(addR.error);
 					const branchLine = branchOpts
 						? `\nBranch mode: on ${branchOpts.branchName} (base ${branchOpts.baseBranch}). Commit at each step completion; merging back is the user's job.`
 						: branchSkippedReason
 							? `\nBranch mode: ${branchSkippedReason}.`
 							: "\nBranch mode: off (explicit opt-out) — working straight on the current branch.";
-					return done(`🎯 goal activated, acceptance criteria frozen (${state.goal?.criteria.length}), ${params.todos.length} step(s) planned.${branchLine}\nNext: start_todo the first step.`);
+					return done(
+						`🎯 goal activated, acceptance criteria frozen (${state.goal?.criteria.length}), ${params.todos.length} step(s) planned.${branchLine}\nNext: start_todo the first step.`,
+					);
 				}
 				case "amend_criteria": {
-					if (!params.what || !params.why) return fail("amending criteria requires both: what changed and why. Quietly loosening standards mid-work is the exact fraud this prevents.");
+					if (!params.what || !params.why)
+						return fail(
+							"amending criteria requires both: what changed and why. Quietly loosening standards mid-work is the exact fraud this prevents.",
+						);
 					const r = amendCriteria(state, params.what, params.why, (params.criteria ?? []) as Criterion[]);
 					if (!r.ok) return fail(r.error);
 					return done(`✏️ criteria amended and logged: ${params.what}`);
 				}
 				case "set_verify_command": {
-					if (!params.verifyCommand?.length) return fail("set_verify_command needs a verifyCommand array, e.g. [\"node\",\"test.js\"].");
+					if (!params.verifyCommand?.length)
+						return fail('set_verify_command needs a verifyCommand array, e.g. ["node","test.js"].');
 					if (!params.why) return fail("changing the verify command needs a reason (why).");
 					const r = updateVerifyCommand(state, params.verifyCommand, params.why);
 					if (!r.ok) return fail(r.error);
 					return done(`🔧 verify command changed and logged: ${params.verifyCommand.join(" ")}`);
 				}
 				case "abandon_goal": {
-					if (!params.why) return fail("abandoning a goal requires a reason (why) — abandonment is a legal decision, but it must be explicit.");
+					if (!params.why)
+						return fail(
+							"abandoning a goal requires a reason (why) — abandonment is a legal decision, but it must be explicit.",
+						);
 					const r = abandonGoal(state, params.why);
 					if (!r.ok) return fail(r.error);
 					return done(`🗑️ goal abandoned: ${params.why}\nThe record stays in .loop-coding/todo/.`);
@@ -277,7 +330,9 @@ export function registerLoopTool(rt: Runtime) {
 				case "add_todos": {
 					if (!params.todos?.length) return fail("add_todos needs a todos array.");
 					const todoLint = scanJargonFields(
-						params.todos.map((entry, i) => [`todo ${i + 1}`, typeof entry === "string" ? entry : entry.text] as [string, string]),
+						params.todos.map(
+							(entry, i) => [`todo ${i + 1}`, typeof entry === "string" ? entry : entry.text] as [string, string],
+						),
 					);
 					if (todoLint.length > 0) return fail(composeInputRefusal(todoLint));
 					const items = params.todos.map((entry) =>
@@ -310,7 +365,8 @@ export function registerLoopTool(rt: Runtime) {
 				}
 				case "verify": {
 					const goal = state.goal;
-					if (!goal?.verifyCommand?.length) return fail("the goal has no verify command — activate_goal should have been given verifyCommand.");
+					if (!goal?.verifyCommand?.length)
+						return fail("the goal has no verify command — activate_goal should have been given verifyCommand.");
 					// Branch mode discipline: verification must pin a committed,
 					// reproducible state — uncommitted changes make "what was
 					// verified" unknowable. The user commits; we never do it for them.
@@ -319,10 +375,14 @@ export function registerLoopTool(rt: Runtime) {
 						const st = await gitStatus(rt.gitExec, ctx.cwd);
 						if (!st.isRepo) return fail("branch-mode goal but the current directory isn't in a git repo.");
 						if (st.branch !== goal.branchName) {
-							return fail(`not on the goal branch (on ${st.branch ?? "detached HEAD"}, should be ${goal.branchName}) — switch back before verifying; don't accept the wrong code.`);
+							return fail(
+								`not on the goal branch (on ${st.branch ?? "detached HEAD"}, should be ${goal.branchName}) — switch back before verifying; don't accept the wrong code.`,
+							);
 						}
 						if (st.dirty) {
-							return fail("the working tree has uncommitted changes — in branch mode, verify must target a committed, reproducible state. Commit first (you write the message), then run verify.");
+							return fail(
+								"the working tree has uncommitted changes — in branch mode, verify must target a committed, reproducible state. Commit first (you write the message), then run verify.",
+							);
 						}
 						gitHead = st.head ?? undefined;
 					}
@@ -338,14 +398,18 @@ export function registerLoopTool(rt: Runtime) {
 					const result = await rt.pi.exec(cmd, args, { signal, timeout: 300_000, cwd: ctx.cwd });
 					const output = `${result.stdout}\n${result.stderr}`.trim();
 					const tail = output.slice(-4000);
-					const ev = recordEvidence(state, {
-						command: finalCommand,
-						gitHead,
-						exitCode: result.code,
-						outputTail: tail,
-						truncated: result.truncated,
-						killed: result.killed,
-					}, output);
+					const ev = recordEvidence(
+						state,
+						{
+							command: finalCommand,
+							gitHead,
+							exitCode: result.code,
+							outputTail: tail,
+							truncated: result.truncated,
+							killed: result.killed,
+						},
+						output,
+					);
 					// verify ran the command — that is the step's work, even though
 					// the call itself goes through the loop tool.
 					registerAction(state);
@@ -356,13 +420,19 @@ export function registerLoopTool(rt: Runtime) {
 								`⚠️ Any file edit from now on voids this verification — re-run before delivering.\nOutput tail:\n${tail.slice(-800)}`,
 						);
 					}
-					const circuit = state.circuitFailures >= 2 ? `\n🚨 the same failure has hit ${state.circuitFailures} times in a row — stop retrying the same thing, try a different approach or ask the user.` : "";
-					return done(`❌ verify failed (exit ${result.code}, evidence #${ev.id}). Failure output tail:\n${tail.slice(-1200)}${circuit}`);
+					const circuit =
+						state.circuitFailures >= 2
+							? `\n🚨 the same failure has hit ${state.circuitFailures} times in a row — stop retrying the same thing, try a different approach or ask the user.`
+							: "";
+					return done(
+						`❌ verify failed (exit ${result.code}, evidence #${ev.id}). Failure output tail:\n${tail.slice(-1200)}${circuit}`,
+					);
 				}
 				case "review": {
 					const goal = state.goal;
 					if (!goal || goal.status !== "active") return fail("no active goal to review.");
-					if (!goal.criteria.some((c) => c.kind === "review")) return fail("this goal has no [review] criteria — no isolated review needed.");
+					if (!goal.criteria.some((c) => c.kind === "review"))
+						return fail("this goal has no [review] criteria — no isolated review needed.");
 					state.phase = "review";
 					const { runReviewer, parseVerdict } = await import("./review/reviewer.ts");
 					// Branch mode: the reviewer has no bash, so we compute the
@@ -374,7 +444,9 @@ export function registerLoopTool(rt: Runtime) {
 						const range = `${mb ?? goal.baseBranch}...HEAD`;
 						const diff = await rt.gitExec("git", ["diff", range], ctx.cwd);
 						const stat = await rt.gitExec("git", ["diff", "--stat", range], ctx.cwd);
-						const diffText = (stat.stdout + "\n" + diff.stdout).slice(0, 8000) || "(empty diff — no commits on the branch yet, nothing to review)";
+						const diffText =
+							(stat.stdout + "\n" + diff.stdout).slice(0, 8000) ||
+							"(empty diff — no commits on the branch yet, nothing to review)";
 						diffContext = { baseBranch: goal.baseBranch, branchName: goal.branchName, diffText };
 					}
 					// Inherit the HOST session's model — hard-learned: without this
@@ -396,13 +468,20 @@ export function registerLoopTool(rt: Runtime) {
 					// review ran the isolated reviewer — that is the step's work.
 					registerAction(state);
 					if (verdict.unreliable || !spawnOk) {
-						return done(`⚠️ review ran but its output can't be parsed — doesn't count (the reviewer didn't answer in format).\nRaw output tail:\n${verdict.rawTail.slice(-600)}`);
+						return done(
+							`⚠️ review ran but its output can't be parsed — doesn't count (the reviewer didn't answer in format).\nRaw output tail:\n${verdict.rawTail.slice(-600)}`,
+						);
 					}
 					if (verdict.passed) {
 						return done(`✅ review passed. Note: any file edit after this expires the review.`);
 					}
-					const notes = verdict.perCriterion.filter((p) => p.verdict === "fail").map((p) => `  ${p.n}. ${p.note}`).join("\n");
-					return done(`❌ review failed, issues:\n${notes}\nAfter fixing, verify again and review again.\nReviewer output tail (for diagnosis):\n${verdict.rawTail.slice(-500)}`);
+					const notes = verdict.perCriterion
+						.filter((p) => p.verdict === "fail")
+						.map((p) => `  ${p.n}. ${p.note}`)
+						.join("\n");
+					return done(
+						`❌ review failed, issues:\n${notes}\nAfter fixing, verify again and review again.\nReviewer output tail (for diagnosis):\n${verdict.rawTail.slice(-500)}`,
+					);
 				}
 				case "reconcile": {
 					const report = reconcileGoal(state, { humanConfirmed: [] });
@@ -415,7 +494,11 @@ export function registerLoopTool(rt: Runtime) {
 						lines.push("\n⚠️⚠️ criteria were downgraded — the final report to the user must say so:");
 						for (const a of downgrades) lines.push(`  ⚠️ ${a.what} (reason: ${a.why})`);
 					}
-					lines.push(report.canClose ? "\n🎉 all criteria pass — close_goal is allowed." : `\n⛔ can't finish yet:\n${report.blockers.map((b) => `- ${b}`).join("\n")}`);
+					lines.push(
+						report.canClose
+							? "\n🎉 all criteria pass — close_goal is allowed."
+							: `\n⛔ can't finish yet:\n${report.blockers.map((b) => `- ${b}`).join("\n")}`,
+					);
 					return done(`📊 acceptance reconciliation:\n${lines.join("\n")}`);
 				}
 				case "close_goal": {
@@ -427,7 +510,9 @@ export function registerLoopTool(rt: Runtime) {
 					if (target === "acceptance") {
 						const goal = state.acceptance;
 						if (!goal || goal.status !== "active") return fail("no active acceptance goal to close.");
-						const open = state.todos.filter((t) => t.goalId === goal.id && (t.status === "pending" || t.status === "in_progress"));
+						const open = state.todos.filter(
+							(t) => t.goalId === goal.id && (t.status === "pending" || t.status === "in_progress"),
+						);
 						if (open.length > 0) {
 							return fail(
 								`acceptance has ${open.length} step(s) without a verdict — the user runs /loop pass <id> or /loop fail <id> <reason> for each.`,
@@ -454,7 +539,9 @@ export function registerLoopTool(rt: Runtime) {
 
 					const report = reconcileGoal(state, { humanConfirmed: [] });
 					if (!report.canClose) {
-						return fail(`acceptance incomplete, cannot close:\n${report.blockers.map((b) => `- ${b}`).join("\n")}\nresolve these, then close_goal.`);
+						return fail(
+							`acceptance incomplete, cannot close:\n${report.blockers.map((b) => `- ${b}`).join("\n")}\nresolve these, then close_goal.`,
+						);
 					}
 					const r = closeGoal(state);
 					if (!r.ok) return fail(r.error);
@@ -486,7 +573,10 @@ export function registerLoopTool(rt: Runtime) {
 					} else {
 						const todos = state.todos
 							.filter((t) => t.goalId === goal.id)
-							.map((t) => `${t.status === "completed" ? "✅" : t.status === "in_progress" ? "▶" : t.status === "voided" ? "〜" : "☐"} #${t.id} ${t.text}${t.voidReason ? ` (voided: ${t.voidReason})` : ""}`);
+							.map(
+								(t) =>
+									`${t.status === "completed" ? "✅" : t.status === "in_progress" ? "▶" : t.status === "voided" ? "〜" : "☐"} #${t.id} ${t.text}${t.voidReason ? ` (voided: ${t.voidReason})` : ""}`,
+							);
 						parts.push(
 							`🎯 goal #${goal.id} "${goal.title}" [${goal.status}] kind=${goal.kind} phase=${state.phase}\n` +
 								`acceptance criteria:\n${goal.criteria.map((c) => `  ${c.n}. [${c.kind}] ${c.text}`).join("\n")}\n` +
@@ -499,12 +589,17 @@ export function registerLoopTool(rt: Runtime) {
 					if (acc) {
 						const accTodos = acceptanceTodos
 							.filter((t) => t.goalId === acc.id)
-							.map((t) => `${t.status === "completed" ? "✅" : t.status === "voided" ? "❌" : "☐"} #${t.id} ${t.text}${t.voidReason ? ` (failed: ${t.voidReason})` : ""}`);
+							.map(
+								(t) =>
+									`${t.status === "completed" ? "✅" : t.status === "voided" ? "❌" : "☐"} #${t.id} ${t.text}${t.voidReason ? ` (failed: ${t.voidReason})` : ""}`,
+							);
 						parts.push(`🧪 acceptance goal #${acc.id} [${acc.status}]\n${accTodos.join("\n") || "  (no items)"}`);
 					}
 					const legacyFailed = acceptanceTodos.filter((t) => t.status === "voided" && (!acc || t.goalId !== acc.id));
 					if (legacyFailed.length > 0) {
-						parts.push(`🧪 legacy failed items ${legacyFailed.length}\n${legacyFailed.map((t) => `❌ #${t.id} ${t.text} (failed: ${t.voidReason})`).join("\n")}`);
+						parts.push(
+							`🧪 legacy failed items ${legacyFailed.length}\n${legacyFailed.map((t) => `❌ #${t.id} ${t.text} (failed: ${t.voidReason})`).join("\n")}`,
+						);
 					}
 					return done(parts.join("\n\n"));
 				}

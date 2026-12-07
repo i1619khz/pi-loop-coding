@@ -66,6 +66,7 @@ pi 扩展不能改内置工具 schema,但文档与示例(built-in-tool-renderer.
 ```
 
 注意点:
+
 - `i` 加 `minLength`(防空串蒙混,oh-my-pi 没做,我们补上);
 - 覆盖内置工具时 promptSnippet/promptGuidelines **不会自动继承**,
   必须显式从原 definition 带出(pi 文档明文警告)。
