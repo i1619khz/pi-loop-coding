@@ -268,7 +268,15 @@ export function reconcileGoal(state: LoopState, opts: { humanConfirmed: number[]
 	const goal = state.goal;
 	if (!goal) return { criteriaResults: [], evidenceFresh: false, pendingTodos: 0, canClose: false, blockers: ["no active goal"] };
 
-	const latestGreen = [...state.evidence].reverse().find((e) => e.goalId === goal.id && e.exitCode === 0);
+	// A goal whose criteria are all human/review has no machine check to run —
+	// demanding a green verify record for it is a locked door with no key:
+	// activateGoal rightly doesn't require a verify command for such goals,
+	// so no evidence can ever exist. Only ask for evidence when a machine
+	// criterion actually needs it.
+	const needsMachineEvidence = goal.criteria.some((c) => c.kind === "machine");
+	const latestGreen = needsMachineEvidence
+		? [...state.evidence].reverse().find((e) => e.goalId === goal.id && e.exitCode === 0)
+		: undefined;
 	const fresh = latestGreen ? isEvidenceFresh(latestGreen, state) : false;
 	const blockers: string[] = [];
 
@@ -309,7 +317,7 @@ export function reconcileGoal(state: LoopState, opts: { humanConfirmed: number[]
 			: { n: c.n, kind: c.kind, text: c.text, verdict: "unconfirmed" as const, detail: "not yet user-confirmed" };
 	});
 
-	if (!fresh) blockers.push("no fresh all-green verify record (no edits allowed after verify)");
+	if (needsMachineEvidence && !fresh) blockers.push("no fresh all-green verify record (no edits allowed after verify)");
 	if (goal.criteria.some((c) => c.kind === "review") && !isReviewFresh(state)) blockers.push("review not passed or expired");
 	const openTodos = state.todos.filter((t) => t.goalId === goal.id && (t.status === "pending" || t.status === "in_progress"));
 	if (openTodos.length > 0) blockers.push(`${openTodos.length} todo(s) still open (not completed or voided)`);
