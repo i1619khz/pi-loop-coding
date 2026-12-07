@@ -11,17 +11,17 @@ import {
 	activateGoal,
 	addTodos,
 	amendCriteria,
-	judgeNonceAnswer,
-	logNonceFailure,
-	makeNonce,
-	updateVerifyCommand,
+	closeAcceptanceGoal,
 	closeGoal,
 	completeTodo,
 	createGoal,
+	handOffAcceptance,
 	reconcileGoal,
 	recordReview,
 	recordEvidence,
 	startTodo,
+	updateVerifyCommand,
+	validateAcceptanceItems,
 	voidTodo,
 	branchModeCommitHint,
 	validateActivation,
@@ -79,6 +79,17 @@ export function registerLoopTool(rt: Runtime) {
 				}),
 			),
 			criteria: Type.Optional(Type.Array(CriterionSchema, { description: "3-7 acceptance criteria, each with a kind label (activate_goal/amend_criteria)" })),
+			acceptance: Type.Optional(
+				Type.Array(Type.String(), {
+					description: "acceptance items handed to the user at close_goal (development goals): what the user should try, each as «动作 → 预期»",
+				}),
+			),
+			target: Type.Optional(
+				Type.Union([Type.Literal("development"), Type.Literal("acceptance")], {
+					description:
+						"which goal to close (close_goal): development = the model's, on code evidence; acceptance = the user's inbox, only after every step has a verdict. Default development.",
+				}),
+			),
 			verifyCommand: Type.Optional(Type.Array(Type.String(), { description: "verify command as argv array, e.g. [\"npm\",\"test\"] (activate_goal)" })),
 			branchMode: Type.Optional(Type.Boolean({ description: "branch mode: one goal one branch, review is PR-scoped. DEFAULT ON — pass false only for light work or non-git directories (activate_goal)" })),
 			what: Type.Optional(Type.String({ description: "what the amendment changes (amend_criteria)" })),
@@ -337,61 +348,81 @@ export function registerLoopTool(rt: Runtime) {
 					return done(`📊 acceptance reconciliation:\n${lines.join("\n")}`);
 				}
 				case "close_goal": {
-					// Human criteria: only the user can confirm them — the model
-					// must never self-confirm. Interactive: ask the user now, once,
-					// per criterion. Non-interactive: they stay unconfirmed, which
-					// blocks closure and surfaces honestly in the report.
-					const humanConfirmed: number[] = [];
-					const hollowNotes: string[] = [];
-					const goal0 = state.goal;
-					if (goal0 && ctx.hasUI) {
-						for (const c of goal0.criteria.filter((c) => c.kind === "human")) {
-							// Presence proof via nonce recitation: mindless automation
-							// cannot answer what it cannot see. Timing kept as an
-							// auxiliary signal (instant correct answers are suspect
-							// but not disqualifying — the nonce is the proof).
-							const nonce = makeNonce();
-							// NOTE: this dialog is user-facing UI, not model-facing text —
-							// it stays Chinese per the language boundary (model-facing
-							// English, user-facing Chinese).
-							const input = await ctx.ui.input(
-								`人审·标准 ${c.n}:${c.text} —— 确认满足就输入数字 ${nonce}`,
-								`输入 ${nonce} 表示确认;别的或留空视为未确认`,
+					// target picks which goal: the model's own development goal
+					// (default) or the user's acceptance inbox. Acceptance needs an
+					// explicit target because both can be open at the same time.
+					const target = params.target === "acceptance" ? "acceptance" : "development";
+
+					if (target === "acceptance") {
+						const goal = state.acceptance;
+						if (!goal || goal.status !== "active") return fail("no active acceptance goal to close.");
+						const open = state.todos.filter((t) => t.goalId === goal.id && (t.status === "pending" || t.status === "in_progress"));
+						if (open.length > 0) {
+							return fail(
+								`acceptance has ${open.length} step(s) without a verdict — the user runs /loop pass <id> or /loop fail <id> <reason> for each.`,
 							);
-							const outcome = judgeNonceAnswer(input, nonce);
-							if (outcome.confirmed) humanConfirmed.push(c.n);
-							if (outcome.wrongAnswer) {
-								logNonceFailure(state, c.n, input ?? "");
-								hollowNotes.push(`criterion ${c.n}'s nonce challenge was answered wrong (doesn't look human) — doesn't count, logged`);
-							}
 						}
+						const failed = state.todos.filter((t) => t.goalId === goal.id && t.status === "voided");
+						const r = closeAcceptanceGoal(state);
+						if (!r.ok) return fail(r.error);
+						const note = failed.length
+							? `\n${failed.length} step(s) failed — open a development goal to fix them:\n${failed.map((t) => `- #${t.id} ${t.text} —— ${t.voidReason}`).join("\n")}`
+							: "\nAll acceptance steps passed.";
+						return done(`✅ acceptance goal "${goal.title}" closed.${note}`);
 					}
-					const report = reconcileGoal(state, { humanConfirmed });
+
+					const goal = state.goal;
+					if (!goal || goal.status !== "active") return fail("no active goal to close.");
+
+					// Development goals: the model closes them on code evidence, but
+					// never empty-handed — the user needs a trial list, each item
+					// saying what to do and what to see.
+					const items = params.acceptance ?? [];
+					const itemCheck = validateAcceptanceItems(items);
+					if (!itemCheck.ok) return fail(itemCheck.error);
+
+					const report = reconcileGoal(state, { humanConfirmed: [] });
 					if (!report.canClose) {
-						const hollowPart = hollowNotes.length ? `\nhollow-confirmation log:\n${hollowNotes.map((h) => `- ${h}`).join("\n")}\n` : "\n";
-						return fail(`acceptance incomplete, cannot close:\n${report.blockers.map((b) => `- ${b}`).join("\n")}${hollowPart}resolve these, then close_goal.`);
+						return fail(`acceptance incomplete, cannot close:\n${report.blockers.map((b) => `- ${b}`).join("\n")}\nresolve these, then close_goal.`);
 					}
 					const r = closeGoal(state);
 					if (!r.ok) return fail(r.error);
-					const downgrades = (state.goal?.amendments ?? []).filter((a) => a.downgrade);
+					const handoff = handOffAcceptance(state, items);
+					if (!handoff.ok) return fail(handoff.error);
+					const acceptGoal = state.acceptance!;
+					const downgrades = (goal.amendments ?? []).filter((a) => a.downgrade);
 					const downgradeNotice = downgrades.length
 						? `\n\n⚠️⚠️ you MUST declare in the final report to the user: criteria were downgraded ${downgrades.length} time(s) during execution:\n` +
 							downgrades.map((a) => `- ${a.what} (reason: ${a.why})`).join("\n")
 						: "";
-					return done(`🎉 goal "${state.goal?.title}" complete, record archived.${downgradeNotice}`);
+					return done(
+						`🎉 development goal "${goal.title}" complete. ${items.length} acceptance item(s) handed to acceptance goal #${acceptGoal.id} — the user closes each with /loop pass or /loop fail.${downgradeNotice}`,
+					);
 				}
 				case "get_status": {
+					const parts: string[] = [];
 					const goal = state.goal;
-					if (!goal) return done("no goal right now. create_goal to begin.");
-					const todos = state.todos
-						.filter((t) => t.goalId === goal.id)
-						.map((t) => `${t.status === "completed" ? "✅" : t.status === "in_progress" ? "▶" : t.status === "voided" ? "〜" : "☐"} #${t.id} ${t.text}${t.voidReason ? ` (voided: ${t.voidReason})` : ""}`);
-					return done(
-						`🎯 goal #${goal.id} "${goal.title}" [${goal.status}] phase=${state.phase}\n` +
-							`acceptance criteria:\n${goal.criteria.map((c) => `  ${c.n}. [${c.kind}] ${c.text}`).join("\n")}\n` +
-							`steps:\n${todos.join("\n") || "  (none)"}\n` +
-							`(internal counters: mutations=${state.mutationSeq}, consecutive failures=${state.circuitFailures})`,
-					);
+					if (!goal) {
+						parts.push("no development goal right now. create_goal to begin.");
+					} else {
+						const todos = state.todos
+							.filter((t) => t.goalId === goal.id)
+							.map((t) => `${t.status === "completed" ? "✅" : t.status === "in_progress" ? "▶" : t.status === "voided" ? "〜" : "☐"} #${t.id} ${t.text}${t.voidReason ? ` (voided: ${t.voidReason})` : ""}`);
+						parts.push(
+							`🎯 goal #${goal.id} "${goal.title}" [${goal.status}] kind=${goal.kind} phase=${state.phase}\n` +
+								`acceptance criteria:\n${goal.criteria.map((c) => `  ${c.n}. [${c.kind}] ${c.text}`).join("\n")}\n` +
+								`steps:\n${todos.join("\n") || "  (none)"}\n` +
+								`(internal counters: mutations=${state.mutationSeq}, consecutive failures=${state.circuitFailures})`,
+						);
+					}
+					const acc = state.acceptance;
+					if (acc) {
+						const accTodos = state.todos
+							.filter((t) => t.goalId === acc.id)
+							.map((t) => `${t.status === "completed" ? "✅" : t.status === "voided" ? "❌" : "☐"} #${t.id} ${t.text}${t.voidReason ? ` (failed: ${t.voidReason})` : ""}`);
+						parts.push(`🧪 acceptance goal #${acc.id} [${acc.status}]\n${accTodos.join("\n") || "  (no items)"}`);
+					}
+					return done(parts.join("\n\n"));
 				}
 			}
 		},

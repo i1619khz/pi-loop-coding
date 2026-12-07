@@ -11,7 +11,7 @@
  * - state is copied on the way out so callers never alias branch data.
  */
 
-import { EMPTY_STATE, type LoopState } from "./types.ts";
+import { EMPTY_STATE, type Goal, type GoalKind, type LoopState } from "./types.ts";
 
 export const STATE_ENTRY_TYPE = "loop-coding-state";
 
@@ -82,6 +82,7 @@ export function isLoopState(v: unknown): v is LoopState {
 		isInt(s.mutationSeq) &&
 		PHASES.has(s.phase as string) &&
 		optional(s.goal, isGoal) &&
+		optional(s.acceptance, isGoal) &&
 		Array.isArray(s.todos) &&
 		(s.todos as unknown[]).every(isTodo) &&
 		Array.isArray(s.evidence) &&
@@ -93,18 +94,21 @@ export function isLoopState(v: unknown): v is LoopState {
 	);
 }
 
+function copyGoal(g: Goal, fallback: GoalKind): Goal {
+	return {
+		...g,
+		// Old sessions predate the kind field — infer it from the slot.
+		kind: (g.kind as GoalKind | undefined) ?? fallback,
+		criteria: g.criteria.map((c) => ({ ...c })),
+		amendments: [...g.amendments],
+	};
+}
+
 function copyState(s: LoopState): LoopState {
 	return {
 		...s,
-		goal: s.goal
-			? {
-					...s.goal,
-					// Old sessions predate the kind field — they were all development work.
-					kind: s.goal.kind === "acceptance" ? "acceptance" : "development",
-					criteria: s.goal.criteria.map((c) => ({ ...c })),
-					amendments: [...s.goal.amendments],
-				}
-			: undefined,
+		goal: s.goal ? copyGoal(s.goal, "development") : undefined,
+		acceptance: s.acceptance ? copyGoal(s.acceptance, "acceptance") : undefined,
 		todos: s.todos.map((t) => ({ ...t })),
 		evidence: s.evidence.map((e) => ({ ...e, command: [...e.command] })),
 	};

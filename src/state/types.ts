@@ -148,8 +148,10 @@ export interface LoopState {
 	/** Monotonic counter — incremented on every edit/write tool call. */
 	mutationSeq: number;
 	phase: Phase;
-	/** At most one non-closed goal at a time (single active goal rule). */
+	/** The development goal — at most one open at a time (single active goal rule). */
 	goal?: Goal;
+	/** The user's inbox: acceptance steps waiting for verdicts. Never blocks development. */
+	acceptance?: Goal;
 	todos: Todo[];
 	evidence: VerifyEvidence[];
 	nextGoalId: number;

@@ -19,7 +19,7 @@ import { registerCommitTool } from "./tool-commit.ts";
 import { registerPromptSections } from "./prompt-sections.ts";
 import { registerGates } from "./gates.ts";
 import { registerCompactGuard } from "./compact-guard.ts";
-import { closeGoal, decideWriteGate, reconcileGoal, registerMutation } from "./state/store.ts";
+import { applyUserVerdict, closeGoal, decideWriteGate, parseUserVerdictCommand, reconcileGoal, registerMutation } from "./state/store.ts";
 import { projectToFile } from "./persist/projection.ts";
 import { intentRendererResolver, registerIntentWrappedTools } from "./intent/wrap.ts";
 import { loopToolRendererResolver } from "./render/loop-render.ts";
@@ -74,7 +74,7 @@ export default function loopCoding(pi: ExtensionAPI) {
 	pi.on("session_tree", async (_event, ctx) => rt.reconstruct(ctx));
 
 	pi.registerCommand("loop", {
-		description: "Show loop-coding status · /loop close closes the goal · /loop quick toggles goal-free small work",
+		description: "Show status · /loop pass <id> · /loop fail <id> <reason> · /loop close · /loop quick",
 		handler: async (args, ctx) => {
 			// /loop quick — the user's own exemption hatch: small work (a typo,
 			// a one-line tweak) proceeds without goal/branch/todos. Only the
@@ -94,6 +94,29 @@ export default function loopCoding(pi: ExtensionAPI) {
 			const goal = rt.state?.goal;
 			if (!goal) {
 				ctx.ui.notify("loop-coding:当前无 goal。让模型 create_goal 开始。", "info");
+				return;
+			}
+			// /loop pass <id> · /loop fail <id> <reason> — the user's verdict on
+			// acceptance steps. The model can write the checklist but never close
+			// an item; this command is the only door.
+			const verdict = parseUserVerdictCommand(args ?? "");
+			if (verdict) {
+				if (verdict.kind === "error") {
+					ctx.ui.notify(verdict.message, "warning");
+					return;
+				}
+				const r = applyUserVerdict(rt.state, verdict.id, verdict.kind, verdict.kind === "fail" ? verdict.reason : undefined);
+				if (!r.ok) {
+					ctx.ui.notify(r.error, "warning");
+					return;
+				}
+				rt.persist();
+				projectToFile(rt.state, ctx.cwd).catch(() => {});
+				rt.updateWidget(ctx);
+				ctx.ui.notify(
+					verdict.kind === "pass" ? `✅ 验收步骤 #${verdict.id} 通过。` : `❌ 验收步骤 #${verdict.id} 打回:${verdict.reason}`,
+					"info",
+				);
 				return;
 			}
 			// /loop close — the user hammers the final nail themselves. The point

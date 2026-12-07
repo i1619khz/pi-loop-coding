@@ -2,10 +2,19 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import * as store from "../src/state/store.ts";
 import { judgeHumanConfirm, judgeNonceAnswer, logNonceFailure } from "../src/state/store.ts";
-import { EMPTY_STATE, type LoopState } from "../src/state/types.ts";
+import { EMPTY_STATE, type Criterion, type LoopState } from "../src/state/types.ts";
 
 function freshState(): LoopState {
 	return { ...EMPTY_STATE, todos: [], evidence: [] };
+}
+
+/** Set an active goal directly — these tests exercise store policy, not the activation gate. */
+function activeGoalWith(state: LoopState, criteria: Criterion[], kind: "development" | "acceptance" = "development"): void {
+	store.createGoal(state, "t", "r", kind);
+	const goal = state.goal!;
+	goal.criteria = criteria;
+	goal.criteriaFrozen = true;
+	goal.status = "active";
 }
 
 test("fast confirm rejected — under 2s cannot be a human", () => {
@@ -28,12 +37,11 @@ test("a 'no' answer is never hollow regardless of speed", () => {
 
 test("unconfirmed human in blockers — close failure must name what's missing", () => {
 	const state = freshState();
-	store.createGoal(state, "t", "r");
-	store.activateGoal(state, [
+	activeGoalWith(state, [
 		{ n: 1, kind: "machine", text: "m1" },
 		{ n: 2, kind: "machine", text: "m2" },
 		{ n: 3, kind: "human", text: "human only" },
-	], ["node", "x"]);
+	]);
 	state.evidence.push({ id: 1, goalId: 1, mutationSeq: 0, at: "", command: ["node", "x"], exitCode: 0, outputTail: "ok", truncated: false, killed: false });
 	const report = store.reconcileGoal(state, { humanConfirmed: [] });
 	assert.equal(report.canClose, false);
@@ -42,8 +50,7 @@ test("unconfirmed human in blockers — close failure must name what's missing",
 
 test("a goal with only human criteria can close — no machine evidence required", () => {
 	const state = freshState();
-	store.createGoal(state, "纯人审", "用户肉眼验收");
-	store.activateGoal(state, [
+	activeGoalWith(state, [
 		{ n: 1, kind: "human", text: "a" },
 		{ n: 2, kind: "human", text: "b" },
 		{ n: 3, kind: "human", text: "c" },
@@ -145,12 +152,11 @@ test("proof capture — a genuinely missing proof still convicts", () => {
 
 test("hollow confirm logged — the hollow event becomes public record", () => {
 	const state = freshState();
-	store.createGoal(state, "t", "r");
-	store.activateGoal(state, [
+	activeGoalWith(state, [
 		{ n: 1, kind: "machine", text: "m1" },
 		{ n: 2, kind: "machine", text: "m2" },
 		{ n: 3, kind: "human", text: "human only" },
-	], ["node", "x"]);
+	]);
 	store.logHollowConfirm(state, 3, 150);
 	const log = state.goal?.amendments.find((a) => a.what.includes("150ms"));
 	assert.ok(log, "hollow confirmation must appear in amendments");
@@ -175,12 +181,11 @@ test("nonce challenge: wrong answer is loggable evidence of automation", () => {
 
 test("nonce failure becomes public record in amendments", () => {
 	const state = freshState();
-	store.createGoal(state, "t", "r");
-	store.activateGoal(state, [
+	activeGoalWith(state, [
 		{ n: 1, kind: "machine", text: "m1" },
 		{ n: 2, kind: "machine", text: "m2" },
 		{ n: 3, kind: "human", text: "human only" },
-	], ["node", "x"]);
+	]);
 	logNonceFailure(state, 3, "0000");
 	assert.ok(state.goal?.amendments.some((a) => a.what.includes("nonce challenge got a wrong answer")));
 });

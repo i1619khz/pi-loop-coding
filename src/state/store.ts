@@ -61,6 +61,54 @@ export function createGoal(
 }
 
 /**
+ * The acceptance goal is the user's inbox: one open goal, many verdicts.
+ * A development goal closing hands its acceptance items here; the next
+ * development goal can start immediately — this one never blocks it.
+ */
+export function ensureAcceptanceGoal(state: LoopState): Goal {
+	const existing = state.acceptance;
+	if (existing && existing.status === "active") return existing;
+	const now = new Date().toISOString();
+	const goal: Goal = {
+		id: state.nextGoalId++,
+		kind: "acceptance",
+		title: "待验收",
+		requirement: "用户逐条试用开发交付的验收项",
+		criteria: [],
+		criteriaFrozen: true,
+		amendments: [],
+		status: "active",
+		createdAt: now,
+		activatedAt: now,
+	};
+	state.acceptance = goal;
+	return goal;
+}
+
+/** Pure check for the trial list — run before closing, so a bad list never strands a closed goal. */
+export function validateAcceptanceItems(items: string[]): RuleResult {
+	if (items.length === 0) return err("a delivery without a trial list is a claim, not a delivery — pass acceptance items as «动作 → 预期».");
+	const bad = items.find((text) => {
+		const [action, expected] = text.split("→");
+		return !action?.trim() || !expected?.trim();
+	});
+	if (bad) return err(`acceptance item "${bad}" must read «动作 → 预期» — what the user does, then what they should see.`);
+	return ok;
+}
+
+/**
+ * Hand a closed development goal's trial list to the user's inbox. The
+ * development goal is already closed when this runs; the acceptance goal
+ * is created on demand and never blocks the next development goal.
+ */
+export function handOffAcceptance(state: LoopState, items: string[]): RuleResult {
+	const check = validateAcceptanceItems(items);
+	if (!check.ok) return check;
+	ensureAcceptanceGoal(state);
+	return addAcceptanceItems(state, items);
+}
+
+/**
  * Activate a draft goal: freeze acceptance criteria. Hard rules from doc 05:
  * - 3-7 criteria;
  * - every criterion carries a verification-method tag (enforced by type);
@@ -79,6 +127,11 @@ export function validateActivation(state: LoopState, criteria: Criterion[], veri
 		return err(`${criteria.length} criteria exceeds the 7-criterion cap — this goal is too big; split it into smaller goals and do them one at a time.`);
 	if (criteria.some((c) => c.kind === "machine") && !verifyCommand?.length) {
 		return err("[machine] criteria exist but no verify command was given — machine-verifiable criteria need a runnable command.");
+	}
+	if (goal.kind === "development" && criteria.some((c) => c.kind === "human")) {
+		return err(
+			"development goals take machine/review criteria only — human acceptance belongs in the acceptance goal, where the user closes each step with /loop pass or /loop fail.",
+		);
 	}
 	return ok;
 }
@@ -207,6 +260,19 @@ export function addTodos(state: LoopState, items: AddTodoItem[]): RuleResult {
 	return ok;
 }
 
+/** Add trial items to the acceptance goal — the one todo list the model may write but never close. */
+export function addAcceptanceItems(state: LoopState, items: string[]): RuleResult {
+	const goal = state.acceptance;
+	if (!goal || goal.status !== "active") return err("no active acceptance goal — items arrive when a development goal closes.");
+	const format = acceptanceFormatGate(goal, items.map((text) => ({ text })));
+	if (!format.ok) return format;
+	const result = applyTodoMutation(state.todos, "add", { items: items.map((text) => ({ text })), goalId: goal.id, now: new Date().toISOString() });
+	if (result.op.kind === "error") return err(result.op.message);
+	state.todos = result.todos;
+	state.nextTodoId = state.todos.reduce((m, t) => Math.max(m, t.id), 0) + 1;
+	return ok;
+}
+
 export function startTodo(state: LoopState, id: number): RuleResult {
 	const result = applyTodoMutation(state.todos, "start", { id });
 	if (result.op.kind === "error") return err(result.op.message);
@@ -222,15 +288,16 @@ export type VerdictBy = "model" | "user";
  * writes the checklist; only the person who tried each item can say it
  * passed or failed. Enforced here, not in the tool, so every path obeys.
  */
-function acceptanceVerdictGate(state: LoopState, by: VerdictBy): RuleResult {
-	if (state.goal?.kind === "acceptance" && by !== "user") {
+function acceptanceVerdictGate(state: LoopState, id: number, by: VerdictBy): RuleResult {
+	const todo = state.todos.find((t) => t.id === id);
+	if (todo && state.acceptance?.id === todo.goalId && by !== "user") {
 		return err("acceptance steps are the user's verdict — the model can't close them. Ask the user to run /loop pass <id> or /loop fail <id> <reason>.");
 	}
 	return ok;
 }
 
 export function completeTodo(state: LoopState, id: number, by: VerdictBy = "model"): RuleResult {
-	const gate = acceptanceVerdictGate(state, by);
+	const gate = acceptanceVerdictGate(state, id, by);
 	if (!gate.ok) return gate;
 	const result = applyTodoMutation(state.todos, "complete", { id, now: new Date().toISOString() });
 	if (result.op.kind === "error") return err(result.op.message);
@@ -239,12 +306,42 @@ export function completeTodo(state: LoopState, id: number, by: VerdictBy = "mode
 }
 
 export function voidTodo(state: LoopState, id: number, reason: string, by: VerdictBy = "model"): RuleResult {
-	const gate = acceptanceVerdictGate(state, by);
+	const gate = acceptanceVerdictGate(state, id, by);
 	if (!gate.ok) return gate;
 	const result = applyTodoMutation(state.todos, "void", { id, why: reason });
 	if (result.op.kind === "error") return err(result.op.message);
 	state.todos = result.todos;
 	return ok;
+}
+
+/**
+ * The user's verdict on an acceptance step. Pass closes it, fail voids it
+ * with a reason — a failure without a reason is a dead end for the model.
+ */
+export function applyUserVerdict(state: LoopState, id: number, verdict: "pass" | "fail", reason?: string): RuleResult {
+	const goal = state.acceptance;
+	if (!goal || goal.status !== "active") return err("no active acceptance goal — there is nothing for the user to judge right now.");
+	if (verdict === "pass") return completeTodo(state, id, "user");
+	if (!reason?.trim()) return err("a failed acceptance step needs a reason — say what went wrong, the model fixes from that.");
+	return voidTodo(state, id, reason, "user");
+}
+
+export type UserVerdictCommand =
+	| { kind: "pass"; id: number }
+	| { kind: "fail"; id: number; reason: string }
+	| { kind: "error"; message: string }
+	| null;
+
+/** Parse `/loop pass 3` and `/loop fail 3 提示没出现`. Pure, exported for tests. */
+export function parseUserVerdictCommand(args: string): UserVerdictCommand {
+	const trimmed = args.trim();
+	const pass = trimmed.match(/^pass\s+(\d+)$/);
+	if (pass) return { kind: "pass", id: Number(pass[1]) };
+	const fail = trimmed.match(/^fail\s+(\d+)\s+([\s\S]+)$/);
+	if (fail) return { kind: "fail", id: Number(fail[1]), reason: fail[2].trim() };
+	if (/^pass\b/.test(trimmed)) return { kind: "error", message: "用法:/loop pass <步骤编号>" };
+	if (/^fail\b/.test(trimmed)) return { kind: "error", message: "用法:/loop fail <步骤编号> <哪里不对>" };
+	return null;
 }
 
 // ---------------------------------------------------------------------------
@@ -335,6 +432,9 @@ export function reconcileGoal(state: LoopState, opts: { humanConfirmed: number[]
 		: undefined;
 	const fresh = latestGreen ? isEvidenceFresh(latestGreen, state) : false;
 	const blockers: string[] = [];
+	// A development goal without criteria is not a goal — direct construction
+	// or old data can produce one, and closing it would be a hollow pass.
+	if (goal.kind === "development" && goal.criteria.length === 0) blockers.push("development goal has no acceptance criteria — nothing to verify");
 
 	const criteriaResults = goal.criteria.map((c) => {
 		if (c.kind === "machine") {
@@ -411,6 +511,15 @@ export function closeGoal(state: LoopState): RuleResult {
 	goal.status = "completed";
 	goal.closedAt = new Date().toISOString();
 	state.phase = "done";
+	return ok;
+}
+
+/** Close the user's inbox — allowed only after every step has a verdict. */
+export function closeAcceptanceGoal(state: LoopState): RuleResult {
+	const goal = state.acceptance;
+	if (!goal || goal.status !== "active") return err("no active acceptance goal to close.");
+	goal.status = "completed";
+	goal.closedAt = new Date().toISOString();
 	return ok;
 }
 
