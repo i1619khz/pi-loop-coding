@@ -6,6 +6,7 @@
  * that acceptance-criteria proof substrings can anchor on.
  */
 import { spawnSync } from "node:child_process";
+import { readdirSync } from "node:fs";
 import { join } from "node:path";
 
 const root = new URL("..", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1");
@@ -27,9 +28,19 @@ if (tsc.code !== 0) {
 	console.log("tsc-ok");
 }
 
-// 2. unit tests (node ≥22 runs .ts natively with type stripping) — ALL test
-// files, not just one: a suite that silently skips files is false evidence.
-const test = run("node", ["--test", join("tests", "state_store.test.ts"), join("tests", "state_git.test.ts"), join("tests", "review_reviewer.test.ts"), join("tests", "persist_projection.test.ts"), join("tests", "intent_wrap.test.ts"), join("tests", "render_loop-render.test.ts"), join("tests", "speech_lint.test.ts")]);
+// 2. unit tests (node ≥22 runs .ts natively with type stripping) — every
+// test file found on disk, never a hand-written list: a list is exactly how
+// new test files get silently skipped, and a suite that skips files is
+// false evidence.
+const testFiles = readdirSync(join(root, "tests"))
+	.filter((f) => f.endsWith(".test.ts"))
+	.sort()
+	.map((f) => join("tests", f));
+if (testFiles.length === 0) {
+	console.error("no test files found — a suite that runs nothing is false evidence");
+	failed = true;
+}
+const test = run("node", ["--test", ...testFiles]);
 process.stdout.write(test.out);
 if (test.code !== 0) {
 	console.error("tests failed");

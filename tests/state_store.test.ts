@@ -40,6 +40,41 @@ test("unconfirmed human in blockers — close failure must name what's missing",
 	assert.ok(report.blockers.some((b) => b.includes("human confirmation")), `blockers must mention human confirmation, got: ${JSON.stringify(report.blockers)}`);
 });
 
+test("a goal with only human criteria can close — no machine evidence required", () => {
+	const state = freshState();
+	store.createGoal(state, "纯人审", "用户肉眼验收");
+	store.activateGoal(state, [
+		{ n: 1, kind: "human", text: "a" },
+		{ n: 2, kind: "human", text: "b" },
+		{ n: 3, kind: "human", text: "c" },
+	]);
+	store.addTodos(state, [{ text: "干活" }]);
+	store.startTodo(state, 1);
+	store.completeTodo(state, 1);
+	const report = store.reconcileGoal(state, { humanConfirmed: [1, 2, 3] });
+	assert.equal(report.canClose, true, `expected closeable, blockers: ${JSON.stringify(report.blockers)}`);
+});
+
+test("machine criteria still demand fresh evidence — the fix didn't loosen the gate", () => {
+	const state = freshState();
+	store.createGoal(state, "机器验收", "跑测试");
+	store.activateGoal(
+		state,
+		[
+			{ n: 1, kind: "machine", text: "a" },
+			{ n: 2, kind: "machine", text: "b" },
+			{ n: 3, kind: "machine", text: "c" },
+		],
+		["node", "x"],
+	);
+	store.addTodos(state, [{ text: "干活" }]);
+	store.startTodo(state, 1);
+	store.completeTodo(state, 1);
+	const report = store.reconcileGoal(state, { humanConfirmed: [] });
+	assert.equal(report.canClose, false);
+	assert.ok(report.blockers.some((b) => b.includes("verify")), `blockers must mention verify, got: ${JSON.stringify(report.blockers)}`);
+});
+
 
 
 test("proof capture — hit verdicts are judged against the full output, not the tail window", () => {
