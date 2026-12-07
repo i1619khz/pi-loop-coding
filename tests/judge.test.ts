@@ -49,7 +49,7 @@ test("applying a selection passes only the checked items", () => {
 	const state = stateWithItems();
 	const [a, b] = judgeItems(state);
 	const result = applyJudgeSelection(state, [a.id]);
-	assert.deepEqual(result.passed, [a.id]);
+	assert.deepEqual(result.done, [a.id]);
 	assert.equal(state.todos.find((t) => t.id === a.id)?.status, "completed");
 	assert.equal(state.todos.find((t) => t.id === b.id)?.status, "pending", "unchecked stays pending");
 });
@@ -57,6 +57,22 @@ test("applying a selection passes only the checked items", () => {
 test("an empty selection changes nothing", () => {
 	const state = stateWithItems();
 	const result = applyJudgeSelection(state, []);
-	assert.deepEqual(result.passed, []);
+	assert.deepEqual(result.done, []);
 	assert.ok(state.todos.every((t) => t.status === "pending"));
+});
+
+test("a fail selection records the reason on each checked item", () => {
+	const state = stateWithItems();
+	const [a, b] = judgeItems(state);
+	const result = applyJudgeSelection(state, [a.id], "fail", "没看到");
+	assert.deepEqual(result.done, [a.id]);
+	assert.equal(state.todos.find((t) => t.id === a.id)?.status, "voided");
+	assert.equal(state.todos.find((t) => t.id === a.id)?.voidReason, "没看到");
+	assert.equal(state.todos.find((t) => t.id === b.id)?.status, "pending", "unchecked stays pending");
+});
+
+test("fail checklist legend says 打回", () => {
+	const state = stateWithItems();
+	const lines = composeJudgeLines(judgeItems(state), 0, new Set(), fakeTheme, 120, "fail");
+	assert.ok(lines.join("\n").includes("空格勾选打回"));
 });

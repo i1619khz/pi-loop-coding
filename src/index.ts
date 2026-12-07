@@ -26,14 +26,14 @@ import { projectToFile } from "./persist/projection.ts";
 import { intentRendererResolver, registerIntentWrappedTools } from "./intent/wrap.ts";
 import { loopToolRendererResolver } from "./render/loop-render.ts";
 
-async function runJudge(rt: Runtime, ctx: ExtensionCommandContext): Promise<void> {
+async function runVerdictPicker(rt: Runtime, ctx: ExtensionCommandContext, kind: "pass" | "fail"): Promise<void> {
 	const items = judgeItems(rt.state);
 	if (items.length === 0) {
 		ctx.ui.notify("没有待判定的验收项。", "info");
 		return;
 	}
 	if (!ctx.hasUI) {
-		ctx.ui.notify("judge 需要交互界面。", "error");
+		ctx.ui.notify("这个命令需要交互界面。", "error");
 		return;
 	}
 	const selected = await ctx.ui.custom<number[] | undefined>((tui, theme, keybindings, done) => {
@@ -49,7 +49,7 @@ async function runJudge(rt: Runtime, ctx: ExtensionCommandContext): Promise<void
 			render(width: number): string[] {
 				if (cachedLines && cachedWidth === width) return cachedLines;
 				cachedWidth = width;
-				cachedLines = composeJudgeLines(items, cursor, chosen, theme as unknown as { fg(color: string, text: string): string }, width);
+				cachedLines = composeJudgeLines(items, cursor, chosen, theme as unknown as { fg(color: string, text: string): string }, width, kind);
 				return cachedLines;
 			},
 			handleInput(data: string): void {
@@ -76,12 +76,21 @@ async function runJudge(rt: Runtime, ctx: ExtensionCommandContext): Promise<void
 			invalidate,
 		};
 	});
-	if (!selected) return;
-	const result = applyJudgeSelection(rt.state, selected);
+	if (!selected || selected.length === 0) return;
+	let reason: string | undefined;
+	if (kind === "fail") {
+		reason = await ctx.ui.input("打回原因", "写一句哪里不对,会记在每一条上");
+		if (!reason?.trim()) {
+			ctx.ui.notify("没有写原因,没有打回。", "info");
+			return;
+		}
+	}
+	const result = applyJudgeSelection(rt.state, selected, kind, reason?.trim());
 	rt.persist();
 	projectToFile(rt.state, ctx.cwd).catch(() => {});
 	rt.updateWidget(ctx);
-	const lines = [`✅ 通过 ${result.passed.length} 条` + (result.passed.length ? `:${result.passed.map((id) => `#${id}`).join(" ")}` : "")];
+	const verb = kind === "pass" ? "通过" : "打回";
+	const lines = [`✅ ${verb} ${result.done.length} 条` + (result.done.length ? `:${result.done.map((id) => `#${id}`).join(" ")}` : "")];
 	if (result.missed.length) lines.push(`⚠️ ${result.missed.length} 条没动:${result.missed.map((m) => `#${m.id} ${m.error}`).join("; ")}`);
 	ctx.ui.notify(lines.join("\n"), "info");
 }
@@ -149,12 +158,6 @@ export default function loopCoding(pi: ExtensionAPI) {
 						: "quick 模式关了:写操作重新需要 active goal。",
 					"info",
 				);
-				return;
-			}
-			// /loop judge — an interactive checklist: arrows move, space checks,
-			// enter submits the checked items as passes. Escape changes nothing.
-			if ((args ?? "").trim() === "judge") {
-				await runJudge(rt, ctx);
 				return;
 			}
 			// /loop pass <id> · /loop fail <id> <reason> — the user's verdict on
@@ -227,21 +230,29 @@ export default function loopCoding(pi: ExtensionAPI) {
 	};
 
 	pi.registerCommand("loop", {
-		description: "Show status · /loop judge · /loop pass <id|50-52|all> · /loop fail <id|50-52|all> <reason> · /loop close · /loop quick",
+		description: "Show status · /loop pass [id|50-52|all] · /loop fail [id|50-52|all] <reason> · /loop close · /loop quick",
 		handler: loopHandler,
 	});
 
 	pi.registerCommand("loop-pass", {
-		description: "验收通过:/loop-pass <编号|50-52|all>",
+		description: "验收通过:不带编号时打开勾选清单,带编号时直接批量通过",
 		handler: async (args, ctx) => {
-			await loopHandler(`pass ${args ?? ""}`.trim(), ctx);
+			if (!(args ?? "").trim()) {
+				await runVerdictPicker(rt, ctx, "pass");
+				return;
+			}
+			await loopHandler(`pass ${args}`.trim(), ctx);
 		},
 	});
 
 	pi.registerCommand("loop-fail", {
-		description: "验收打回:/loop-fail <编号|50-52|all> <原因>",
+		description: "验收打回:不带编号时打开勾选清单并问原因,带编号时直接批量打回",
 		handler: async (args, ctx) => {
-			await loopHandler(`fail ${args ?? ""}`.trim(), ctx);
+			if (!(args ?? "").trim()) {
+				await runVerdictPicker(rt, ctx, "fail");
+				return;
+			}
+			await loopHandler(`fail ${args}`.trim(), ctx);
 		},
 	});
 
@@ -256,13 +267,6 @@ export default function loopCoding(pi: ExtensionAPI) {
 		description: "开关 quick 模式:小修小补不需要 goal",
 		handler: async (_args, ctx) => {
 			await loopHandler("quick", ctx);
-		},
-	});
-
-	pi.registerCommand("loop-judge", {
-		description: "勾选验收清单:方向键移动,空格勾选,回车提交",
-		handler: async (_args, ctx) => {
-			await runJudge(rt, ctx);
 		},
 	});
 }

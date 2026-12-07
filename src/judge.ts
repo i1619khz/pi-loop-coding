@@ -28,8 +28,16 @@ export function judgeItems(state: LoopState): JudgeItem[] {
  * One frame of the checklist: cursor, checkboxes, and the key legend.
  * Pure so the layout can be asserted without a terminal.
  */
-export function composeJudgeLines(items: JudgeItem[], cursor: number, selected: Set<number>, theme: JudgeTheme, width: number): string[] {
-	const lines: string[] = [theme.fg("accent", "验收清单:空格勾选通过,回车提交,Esc 取消")];
+export function composeJudgeLines(
+	items: JudgeItem[],
+	cursor: number,
+	selected: Set<number>,
+	theme: JudgeTheme,
+	width: number,
+	kind: "pass" | "fail" = "pass",
+): string[] {
+	const verb = kind === "pass" ? "通过" : "打回";
+	const lines: string[] = [theme.fg("accent", `验收清单:空格勾选${verb},回车提交,Esc 取消`)];
 	if (items.length === 0) {
 		lines.push(theme.fg("muted", "  (没有待判定的验收项)"));
 	}
@@ -42,14 +50,19 @@ export function composeJudgeLines(items: JudgeItem[], cursor: number, selected: 
 	return lines.map((line) => truncateToWidth(line, width));
 }
 
-/** Apply the checked items as passes. Unchecked items stay pending. */
-export function applyJudgeSelection(state: LoopState, ids: number[]): { passed: number[]; missed: { id: number; error: string }[] } {
-	const passed: number[] = [];
+/** Apply the checked items as the chosen verdict. Unchecked items stay pending. */
+export function applyJudgeSelection(
+	state: LoopState,
+	ids: number[],
+	verdict: "pass" | "fail" = "pass",
+	reason?: string,
+): { done: number[]; missed: { id: number; error: string }[] } {
+	const done: number[] = [];
 	const missed: { id: number; error: string }[] = [];
 	for (const id of ids) {
-		const r = applyUserVerdict(state, id, "pass");
-		if (r.ok) passed.push(id);
+		const r = applyUserVerdict(state, id, verdict, reason);
+		if (r.ok) done.push(id);
 		else missed.push({ id, error: r.ok ? "" : r.error });
 	}
-	return { passed, missed };
+	return { done, missed };
 }
