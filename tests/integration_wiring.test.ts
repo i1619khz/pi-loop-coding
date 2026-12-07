@@ -167,7 +167,7 @@ test("real assembly: user rejection keeps the goal from existing", async () => {
 	const { tools } = boot();
 	const loop = tools.find((t) => t.name === "loop");
 	assert.ok(loop, "loop tool registered");
-	const ctx = { cwd: process.cwd(), hasUI: true, ui: { confirm: async () => false } };
+	const ctx = { cwd: process.cwd(), hasUI: true, ui: { select: async () => "不对，理解错了 —— 我重新问清楚", input: async () => undefined } };
 	const refused = await loop.execute(
 		"id",
 		{ action: "create_goal", title: "t", requirement: "r", understood: "你要的是 X", notDoing: "不碰 Y" },
@@ -175,7 +175,7 @@ test("real assembly: user rejection keeps the goal from existing", async () => {
 		undefined,
 		ctx,
 	);
-	assert.match(String(refused.content?.[0]?.text), /understanding is off/);
+	assert.match(String(refused.content?.[0]?.text), /understanding is wrong/);
 	const status = await loop.execute("id", { action: "get_status" }, undefined, undefined, { cwd: process.cwd() });
 	assert.match(String(status.content?.[0]?.text), /no development goal/, "no goal was created");
 });
@@ -188,7 +188,8 @@ test("real assembly: user confirmation creates the goal", async () => {
 		cwd: process.cwd(),
 		hasUI: true,
 		ui: {
-			confirm: async () => true,
+			select: async () => "对，开始 —— 按这个理解建目标",
+			input: async () => undefined,
 			theme: { fg: (_c: string, t: string) => t, strikethrough: (t: string) => t },
 			setWidget: () => {},
 			setStatus: () => {},

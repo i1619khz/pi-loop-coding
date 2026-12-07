@@ -6,6 +6,7 @@
 
 import { Type } from "typebox";
 import type { Runtime } from "./runtime.ts";
+import { askChoice } from "./ask.ts";
 import {
 	abandonGoal,
 	activateGoal,
@@ -158,12 +159,26 @@ export function registerLoopTool(rt: Runtime) {
 					// A model that can't say what it understood in plain words isn't
 					// ready to start.
 					if (ctx.hasUI) {
-						const confirmed = await ctx.ui.confirm(
-							"确认需求",
-							`我理解你要的是:\n${params.understood}\n\n这次不做:\n${params.notDoing}`,
-						);
-						if (!confirmed) {
-							return fail("user said the understanding is off — ask what's wrong, then create_goal again with the corrected understood/notDoing.");
+						const answer = await askChoice(ctx, {
+							title: "确认需求",
+							message: `我理解你要的是:\n${params.understood}\n\n这次不做:\n${params.notDoing}`,
+							options: [
+								{ label: "对，开始", description: "按这个理解建目标" },
+								{ label: "不对，理解错了", description: "我重新问清楚" },
+								{ label: "对，但范围要改", description: "改完再做" },
+							],
+						});
+						if (!answer) {
+							return fail("user cancelled the confirmation — don't create the goal; ask what they want.");
+						}
+						if (answer.kind === "freeform") {
+							return fail(`user wrote: ${answer.text} — adjust understood/notDoing and create_goal again.`);
+						}
+						if (answer.label === "不对，理解错了") {
+							return fail("user said the understanding is wrong — ask what's off, then create_goal again with the corrected understood/notDoing.");
+						}
+						if (answer.label === "对，但范围要改") {
+							return fail("user said the scope needs changing — adjust notDoing and create_goal again.");
 						}
 					}
 					const kind = params.kind === "acceptance" ? "acceptance" : "development";
