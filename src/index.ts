@@ -129,6 +129,11 @@ export default function loopCoding(pi: ExtensionAPI) {
 					ctx.ui.notify(`还有 ${open.length} 条验收项没有结论,先用 /loop pass 或 /loop fail 判定。`, "warning");
 					return;
 				}
+				const failed = rt.state.todos.filter((t) => t.goalId === acc.id && t.status === "voided");
+				if (failed.length > 0) {
+					ctx.ui.notify(`还有 ${failed.length} 条打回项没处理,修完重判或用 /loop pass 改判后才能关。`, "warning");
+					return;
+				}
 				closeAcceptanceGoal(rt.state);
 				rt.persist();
 				projectToFile(rt.state, ctx.cwd).catch(() => {});

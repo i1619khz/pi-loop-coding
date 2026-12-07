@@ -18,6 +18,7 @@ import {
 	createGoal,
 	handOffAcceptance,
 	reconcileGoal,
+	resetAcceptanceItem,
 	recordReview,
 	recordEvidence,
 	startTodo,
@@ -67,6 +68,7 @@ export function registerLoopTool(rt: Runtime) {
 					Type.Literal("review"),
 					Type.Literal("reconcile"),
 					Type.Literal("close_goal"),
+					Type.Literal("reset_acceptance"),
 					Type.Literal("get_status"),
 				] as const,
 				{ description: "action type" },
@@ -415,6 +417,14 @@ export function registerLoopTool(rt: Runtime) {
 					return done(
 						`🎉 development goal "${goal.title}" complete. ${items.length} acceptance item(s) handed to acceptance goal #${acceptGoal.id} — the user closes each with /loop pass or /loop fail.${downgradeNotice}`,
 					);
+				}
+				case "reset_acceptance": {
+					// The model sends a failed step back after fixing it. It can only
+					// reopen the verdict; it can never write "pass" — that stays the
+					// user's call.
+					const r = resetAcceptanceItem(state, params.id ?? -1);
+					if (!r.ok) return fail(r.error);
+					return done(`↩ acceptance step #${params.id} sent back for a re-judge — the user runs /loop pass or /loop fail again.`);
 				}
 				case "get_status": {
 					const parts: string[] = [];

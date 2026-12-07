@@ -346,18 +346,34 @@ export function applyUserVerdict(state: LoopState, id: number, verdict: "pass" |
 	if (!goal || goal.status !== "active") return err("no active acceptance goal — there is nothing for the user to judge right now.");
 	const todo = state.todos.find((t) => t.id === id && t.goalId === goal.id);
 	if (!todo) return err(`no acceptance step #${id}.`);
-	if (todo.status === "completed" || todo.status === "voided") return err(`acceptance step #${id} already has a verdict — nothing to change.`);
-	// Acceptance steps go straight from pending to a verdict; they never pass
-	// through in_progress, which is why this bypasses the todo reducer's
-	// "only an in-progress step can complete" rule.
+	// The user may overrule an earlier verdict — a mistaken fail can become a
+	// pass, and a mistaken pass can become a fail. The model has no such path.
 	if (verdict === "pass") {
 		todo.status = "completed";
 		todo.completedAt = new Date().toISOString();
+		todo.voidReason = undefined;
 		return ok;
 	}
 	if (!reason?.trim()) return err("a failed acceptance step needs a reason — say what went wrong, the model fixes from that.");
 	todo.status = "voided";
 	todo.voidReason = reason;
+	return ok;
+}
+
+/**
+ * Send a failed step back for a re-judge. The model can do this after fixing
+ * the problem, but it can never mark the step as passed — the verdict stays
+ * the user's.
+ */
+export function resetAcceptanceItem(state: LoopState, id: number): RuleResult {
+	const goal = state.acceptance;
+	if (!goal || goal.status !== "active") return err("no active acceptance goal.");
+	const todo = state.todos.find((t) => t.id === id && t.goalId === goal.id);
+	if (!todo) return err(`no acceptance step #${id}.`);
+	if (todo.status === "pending") return err(`step #${id} is already waiting for a verdict.`);
+	if (todo.status !== "voided") return err(`only a failed step can be sent back — #${id} is ${todo.status}.`);
+	todo.status = "pending";
+	todo.voidReason = undefined;
 	return ok;
 }
 
@@ -554,6 +570,12 @@ export function closeGoal(state: LoopState): RuleResult {
 export function closeAcceptanceGoal(state: LoopState): RuleResult {
 	const goal = state.acceptance;
 	if (!goal || goal.status !== "active") return err("no active acceptance goal to close.");
+	const open = state.todos.filter((t) => t.goalId === goal.id && (t.status === "pending" || t.status === "in_progress"));
+	if (open.length > 0) return err(`acceptance has ${open.length} step(s) without a verdict.`);
+	// A failed item is an open problem, not a closed record — closing the
+	// goal with one still here would silently drop what the user found.
+	const failed = state.todos.filter((t) => t.goalId === goal.id && t.status === "voided");
+	if (failed.length > 0) return err(`acceptance has ${failed.length} failed step(s) — fix them or re-judge them before closing.`);
 	goal.status = "completed";
 	goal.closedAt = new Date().toISOString();
 	return ok;

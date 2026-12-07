@@ -132,6 +132,44 @@ test("empty trial list is refused", () => {
 	assert.match(check.ok ? "" : check.error, /trial list/);
 });
 
+test("an acceptance goal with a failed item cannot close", () => {
+	const state = freshState();
+	store.ensureAcceptanceGoal(state);
+	store.addAcceptanceItems(state, ["a → b"]);
+	const id = state.todos[0].id;
+	store.applyUserVerdict(state, id, "fail", "没看到");
+	const r = store.closeAcceptanceGoal(state);
+	assert.equal(r.ok, false);
+	assert.match(r.ok ? "" : r.error, /failed step/);
+	assert.equal(state.acceptance?.status, "active", "stays open until the problem is handled");
+});
+
+test("the model can reopen a failed step, never pass it", () => {
+	const state = freshState();
+	store.ensureAcceptanceGoal(state);
+	store.addAcceptanceItems(state, ["a → b"]);
+	const id = state.todos[0].id;
+	store.applyUserVerdict(state, id, "fail", "没看到");
+	const reopen = store.resetAcceptanceItem(state, id);
+	assert.ok(reopen.ok);
+	assert.equal(state.todos[0].status, "pending");
+	assert.equal(state.todos[0].voidReason, undefined);
+	const modelTry = store.completeTodo(state, id, "model");
+	assert.equal(modelTry.ok, false, "reopening is not passing");
+});
+
+test("the user can overrule a fail with a pass", () => {
+	const state = freshState();
+	store.ensureAcceptanceGoal(state);
+	store.addAcceptanceItems(state, ["a → b"]);
+	const id = state.todos[0].id;
+	store.applyUserVerdict(state, id, "fail", "判错了");
+	const pass = store.applyUserVerdict(state, id, "pass");
+	assert.ok(pass.ok);
+	assert.equal(state.todos[0].status, "completed");
+	assert.equal(state.todos[0].voidReason, undefined);
+});
+
 test("parse /loop pass and fail commands", () => {
 	assert.deepEqual(store.parseUserVerdictCommand("pass 3"), { kind: "pass", id: 3 });
 	assert.deepEqual(store.parseUserVerdictCommand("pass #3"), { kind: "pass", id: 3 }, "the widget prints #, accept it");

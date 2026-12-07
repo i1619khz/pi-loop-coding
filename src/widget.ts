@@ -44,9 +44,15 @@ export function composeWidgetLines(state: LoopState, theme: WidgetTheme, quickMo
 		const items = state.todos.filter((t) => t.goalId === acc.id);
 		const open = items.filter((t) => t.status === "pending" || t.status === "in_progress");
 		const done = items.filter((t) => t.status === "completed").length;
-		const failed = items.filter((t) => t.status === "voided").length;
-		lines.push(theme.fg("accent", `🧪 验收 ${done}/${items.length}${failed ? ` · 打回 ${failed}` : ""}`));
-		const shown = open.slice(0, 8);
+		const failed = items.filter((t) => t.status === "voided");
+		lines.push(theme.fg("accent", `🧪 验收 ${done}/${items.length}${failed.length ? ` · 打回 ${failed.length}` : ""}`));
+		// Failed items stay on screen with their reason: they are open problems,
+		// not a closed record.
+		for (const t of failed.slice(0, 4)) {
+			lines.push(theme.fg("warning", `❌ #${t.id} ${truncate(t.text, 44)} —— ${truncate(t.voidReason ?? "", 24)}`));
+		}
+		if (failed.length > 4) lines.push(theme.fg("muted", `…还有 ${failed.length - 4} 条打回,敲 /loop 看全部`));
+		const shown = open.slice(0, 6);
 		for (const t of shown) lines.push(`${theme.fg("muted", "☐ ")}#${t.id} ${truncate(t.text, 56)}`);
 		if (open.length > shown.length) lines.push(theme.fg("muted", `…还有 ${open.length - shown.length} 条,敲 /loop 看全部`));
 	}

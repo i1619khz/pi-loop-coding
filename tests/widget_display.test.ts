@@ -51,6 +51,18 @@ test("status bar carries both counters", () => {
 	assert.ok(text?.includes("🧪 0/1"), `acceptance counter present, got: ${text}`);
 });
 
+test("widget shows failed items with their reason", () => {
+	const state = stateWithAcceptance();
+	const id = state.todos[0].id;
+	store.applyUserVerdict(state, id, "fail", "没看到提示");
+	const lines = composeWidgetLines(state, fakeTheme, false);
+	assert.ok(lines.some((l) => l.includes("打回 1")), `failed counter present, got: ${JSON.stringify(lines)}`);
+	assert.ok(
+		lines.some((l) => l.includes("❌") && l.includes("没看到提示")),
+		`failed item and reason stay on screen, got: ${JSON.stringify(lines)}`,
+	);
+});
+
 test("/loop status spells out the acceptance goal and every item", () => {
 	const state = stateWithAcceptance();
 	const text = composeLoopStatusText(state);
