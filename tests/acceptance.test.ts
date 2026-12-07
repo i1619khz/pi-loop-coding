@@ -1,0 +1,124 @@
+/**
+ * Acceptance goals — the user's inbox. The model writes the trial list,
+ * the user gives the verdict. These tests pin the two doors shut:
+ * the model can't close an acceptance step, and a development goal can't
+ * close without handing a trial list over.
+ */
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import * as store from "../src/state/store.ts";
+import { isLoopState } from "../src/state/replay.ts";
+import { EMPTY_STATE, type LoopState } from "../src/state/types.ts";
+
+function freshState(): LoopState {
+	return { ...EMPTY_STATE, todos: [], evidence: [] };
+}
+
+function activeDevelopmentGoal(state: LoopState): void {
+	store.createGoal(state, "开发", "r");
+	const goal = state.goal!;
+	goal.status = "active";
+	goal.criteriaFrozen = true;
+}
+
+test("goal kind defaults to development", () => {
+	const state = freshState();
+	store.createGoal(state, "t", "r");
+	assert.equal(state.goal?.kind, "development");
+});
+
+test("old snapshots without kind still load", () => {
+	const old = {
+		mutationSeq: 0,
+		phase: "implement",
+		goal: { id: 1, title: "t", requirement: "r", criteria: [], criteriaFrozen: true, amendments: [], status: "active", createdAt: "" },
+		todos: [],
+		evidence: [],
+		nextGoalId: 2,
+		nextTodoId: 1,
+		nextEvidenceId: 1,
+		circuitFailures: 0,
+	};
+	assert.equal(isLoopState(old), true);
+});
+
+test("acceptance steps: the model cannot close them, the user can", () => {
+	const state = freshState();
+	store.ensureAcceptanceGoal(state);
+	store.addAcceptanceItems(state, ["没目标时改文件 → 看到拒绝提示"]);
+	const id = state.todos[0].id;
+
+	const modelTry = store.completeTodo(state, id, "model");
+	assert.equal(modelTry.ok, false, "model refused");
+	assert.match(modelTry.ok ? "" : modelTry.error, /user's verdict/);
+
+	const userPass = store.applyUserVerdict(state, id, "pass");
+	assert.ok(userPass.ok, "user closes it");
+	assert.equal(state.todos[0].status, "completed");
+});
+
+test("acceptance fail needs a reason and voids the step", () => {
+	const state = freshState();
+	store.ensureAcceptanceGoal(state);
+	store.addAcceptanceItems(state, ["点 commit 按钮 → 看到预览"]);
+	const id = state.todos[0].id;
+
+	const noReason = store.applyUserVerdict(state, id, "fail");
+	assert.equal(noReason.ok, false, "no reason refused");
+
+	const failed = store.applyUserVerdict(state, id, "fail", "预览没出现");
+	assert.ok(failed.ok);
+	assert.equal(state.todos[0].status, "voided");
+	assert.equal(state.todos[0].voidReason, "预览没出现");
+});
+
+test("acceptance steps must read «动作 → 预期» — vague text refused", () => {
+	const state = freshState();
+	store.ensureAcceptanceGoal(state);
+	const vague = store.addAcceptanceItems(state, ["确认功能正常"]);
+	assert.equal(vague.ok, false);
+	assert.match(vague.ok ? "" : vague.error, /动作 → 预期/);
+	const concrete = store.addAcceptanceItems(state, ["没目标时改文件 → 看到拒绝提示"]);
+	assert.ok(concrete.ok);
+});
+
+test("a development close hands items to the acceptance goal", () => {
+	const state = freshState();
+	activeDevelopmentGoal(state);
+	store.closeGoal(state);
+	const handoff = store.handOffAcceptance(state, ["没目标时改文件 → 看到拒绝提示"]);
+	assert.ok(handoff.ok);
+	assert.equal(state.acceptance?.status, "active");
+	assert.equal(state.todos.length, 1);
+	assert.equal(state.todos[0].goalId, state.acceptance!.id);
+});
+
+test("a second handoff reuses the open acceptance goal", () => {
+	const state = freshState();
+	activeDevelopmentGoal(state);
+	store.closeGoal(state);
+	store.handOffAcceptance(state, ["a → b"]);
+	const firstId = state.acceptance!.id;
+	// a second development goal, closed, hands more items over
+	store.createGoal(state, "开发2", "r");
+	state.goal!.status = "active";
+	store.closeGoal(state);
+	const second = store.handOffAcceptance(state, ["c → d"]);
+	assert.ok(second.ok);
+	assert.equal(state.acceptance!.id, firstId, "same acceptance goal");
+	assert.equal(state.todos.length, 2);
+});
+
+test("empty trial list is refused", () => {
+	const check = store.validateAcceptanceItems([]);
+	assert.equal(check.ok, false);
+	assert.match(check.ok ? "" : check.error, /trial list/);
+});
+
+test("parse /loop pass and fail commands", () => {
+	assert.deepEqual(store.parseUserVerdictCommand("pass 3"), { kind: "pass", id: 3 });
+	assert.deepEqual(store.parseUserVerdictCommand("fail 3 提示没出现"), { kind: "fail", id: 3, reason: "提示没出现" });
+	assert.equal(store.parseUserVerdictCommand("pass")?.kind, "error");
+	assert.equal(store.parseUserVerdictCommand("fail")?.kind, "error");
+	assert.equal(store.parseUserVerdictCommand("close"), null);
+});

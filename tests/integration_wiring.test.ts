@@ -70,3 +70,29 @@ test("real assembly: a refused activation leaves the goal as a draft", async () 
 	assert.match(text, /\[draft\]/, `goal must still be a draft, got: ${text}`);
 	assert.match(text, /steps:\s*\n\s*\(none\)/, "no steps attached");
 });
+
+test("real assembly: a development close without acceptance items is refused", async () => {
+	const tools = boot();
+	const loop = tools.find((t) => t.name === "loop");
+	assert.ok(loop, "loop tool registered");
+
+	await loop.execute("id", { action: "create_goal", title: "开发", requirement: "r" }, undefined, undefined, { cwd: process.cwd() });
+	await loop.execute(
+		"id",
+		{
+			action: "activate_goal",
+			criteria: [
+				{ n: 1, kind: "machine", text: "a" },
+				{ n: 2, kind: "machine", text: "b" },
+				{ n: 3, kind: "machine", text: "c" },
+			],
+			verifyCommand: ["node", "x"],
+			todos: ["干活"],
+		},
+		undefined,
+		undefined,
+		{ cwd: process.cwd() },
+	);
+	const refused = await loop.execute("id", { action: "close_goal" }, undefined, undefined, { cwd: process.cwd() });
+	assert.match(String(refused.content?.[0]?.text), /trial list|动作 → 预期/, "close refused without acceptance items");
+});

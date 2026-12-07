@@ -321,9 +321,21 @@ export function voidTodo(state: LoopState, id: number, reason: string, by: Verdi
 export function applyUserVerdict(state: LoopState, id: number, verdict: "pass" | "fail", reason?: string): RuleResult {
 	const goal = state.acceptance;
 	if (!goal || goal.status !== "active") return err("no active acceptance goal — there is nothing for the user to judge right now.");
-	if (verdict === "pass") return completeTodo(state, id, "user");
+	const todo = state.todos.find((t) => t.id === id && t.goalId === goal.id);
+	if (!todo) return err(`no acceptance step #${id}.`);
+	if (todo.status === "completed" || todo.status === "voided") return err(`acceptance step #${id} already has a verdict — nothing to change.`);
+	// Acceptance steps go straight from pending to a verdict; they never pass
+	// through in_progress, which is why this bypasses the todo reducer's
+	// "only an in-progress step can complete" rule.
+	if (verdict === "pass") {
+		todo.status = "completed";
+		todo.completedAt = new Date().toISOString();
+		return ok;
+	}
 	if (!reason?.trim()) return err("a failed acceptance step needs a reason — say what went wrong, the model fixes from that.");
-	return voidTodo(state, id, reason, "user");
+	todo.status = "voided";
+	todo.voidReason = reason;
+	return ok;
 }
 
 export type UserVerdictCommand =
