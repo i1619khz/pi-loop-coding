@@ -13,13 +13,13 @@
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { createRuntime } from "./runtime.ts";
-import { updateWidget } from "./widget.ts";
+import { composeLoopStatusText, updateWidget } from "./widget.ts";
 import { registerLoopTool } from "./tool-loop.ts";
 import { registerCommitTool } from "./tool-commit.ts";
 import { registerPromptSections } from "./prompt-sections.ts";
 import { registerGates } from "./gates.ts";
 import { registerCompactGuard } from "./compact-guard.ts";
-import { applyUserVerdict, closeGoal, decideWriteGate, parseUserVerdictCommand, reconcileGoal, registerMutation } from "./state/store.ts";
+import { applyUserVerdict, closeAcceptanceGoal, decideWriteGate, parseUserVerdictCommand, registerMutation } from "./state/store.ts";
 import { projectToFile } from "./persist/projection.ts";
 import { intentRendererResolver, registerIntentWrappedTools } from "./intent/wrap.ts";
 import { loopToolRendererResolver } from "./render/loop-render.ts";
@@ -91,14 +91,10 @@ export default function loopCoding(pi: ExtensionAPI) {
 				);
 				return;
 			}
-			const goal = rt.state?.goal;
-			if (!goal) {
-				ctx.ui.notify("loop-coding:当前无 goal。让模型 create_goal 开始。", "info");
-				return;
-			}
 			// /loop pass <id> · /loop fail <id> <reason> — the user's verdict on
 			// acceptance steps. The model can write the checklist but never close
-			// an item; this command is the only door.
+			// an item; this command is the only door. It must work even when the
+			// development goal is already closed.
 			const verdict = parseUserVerdictCommand(args ?? "");
 			if (verdict) {
 				if (verdict.kind === "error") {
@@ -119,38 +115,34 @@ export default function loopCoding(pi: ExtensionAPI) {
 				);
 				return;
 			}
-			// /loop close — the user hammers the final nail themselves. The point
-			// is skipping the round-trip through the model (bad network, model
-			// busy, trivial finish), NOT skipping acceptance: the bar is exactly
-			// the same as the model's close_goal. Green means close; anything
-			// missing means the command refuses and says what — no side door
-			// for anyone, user included.
+			// /loop close — the user closes their own inbox. The development goal
+			// is the model's to close; this command is for the acceptance side,
+			// and it refuses while any item still lacks a verdict.
 			if ((args ?? "").trim() === "close") {
-				if (goal.status !== "active") {
-					ctx.ui.notify(`goal 当前状态是 ${goal.status},没什么可关的。`, "warning");
+				const acc = rt.state?.acceptance;
+				if (!acc || acc.status !== "active") {
+					ctx.ui.notify("没有开着的验收目标可关。", "info");
 					return;
 				}
-				const report = reconcileGoal(rt.state, { humanConfirmed: [] });
-				if (!report.canClose) {
-					ctx.ui.notify(
-					`✋ 验收还没全绿,不能关——跟模型关门是同一个标准。差的项:\n${report.blockers.map((b) => `- ${b}`).join("\n")}`,
-						"warning",
-					);
+				const open = rt.state.todos.filter((t) => t.goalId === acc.id && (t.status === "pending" || t.status === "in_progress"));
+				if (open.length > 0) {
+					ctx.ui.notify(`还有 ${open.length} 条验收项没有结论,先用 /loop pass 或 /loop fail 判定。`, "warning");
 					return;
 				}
-				closeGoal(rt.state);
+				closeAcceptanceGoal(rt.state);
 				rt.persist();
 				projectToFile(rt.state, ctx.cwd).catch(() => {});
 				rt.updateWidget(ctx);
-				ctx.ui.notify(`✅ goal「${goal.title}」验收全绿,由你亲手关闭。`, "info");
+				ctx.ui.notify(`✅ 验收目标 #${acc.id} 关闭。`, "info");
 				return;
 			}
-			const lines = [
-				`goal #${goal.id}「${goal.title}」[${goal.status}] phase=${rt.state.phase}`,
-				...rt.state.todos.filter((t) => t.goalId === goal.id).map((t) => `  ${t.status} #${t.id} ${t.text}`),
-				`修改次数=${rt.state.mutationSeq} 验证记录数=${rt.state.evidence.length}`,
-			];
-			ctx.ui.notify(lines.join("\n"), "info");
+			const goal = rt.state?.goal;
+			const acc = rt.state?.acceptance;
+			if (!goal && !acc) {
+				ctx.ui.notify("loop-coding:当前没有目标。让模型 create_goal 开始。", "info");
+				return;
+			}
+			ctx.ui.notify(composeLoopStatusText(rt.state), "info");
 		},
 	});
 }

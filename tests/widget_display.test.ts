@@ -1,0 +1,59 @@
+/**
+ * The user's acceptance list must be visible without asking the model.
+ * These tests pin what the widget and `/loop` show, as pure text.
+ */
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import * as store from "../src/state/store.ts";
+import { composeLoopStatusText, composeStatusText, composeWidgetLines } from "../src/widget.ts";
+import { EMPTY_STATE, type LoopState } from "../src/state/types.ts";
+
+const fakeTheme = {
+	fg: (_color: string, text: string) => text,
+	strikethrough: (text: string) => text,
+};
+
+function freshState(): LoopState {
+	return { ...EMPTY_STATE, todos: [], evidence: [] };
+}
+
+function stateWithAcceptance(): LoopState {
+	const state = freshState();
+	store.createGoal(state, "开发", "r");
+	state.goal!.status = "completed";
+	store.ensureAcceptanceGoal(state);
+	store.addAcceptanceItems(state, ["没目标时改文件 → 看到拒绝提示"]);
+	return state;
+}
+
+test("widget shows the acceptance goal and the open items", () => {
+	const state = stateWithAcceptance();
+	const lines = composeWidgetLines(state, fakeTheme, false);
+	assert.ok(
+		lines.some((l) => l.includes("验收") && l.includes("0/1")),
+		`acceptance header with progress, got: ${JSON.stringify(lines)}`,
+	);
+	assert.ok(lines.some((l) => l.includes("没目标时改文件")), "the item text is visible");
+});
+
+test("widget stops listing an item once it has a verdict", () => {
+	const state = stateWithAcceptance();
+	const id = state.todos[0].id;
+	store.applyUserVerdict(state, id, "pass");
+	const lines = composeWidgetLines(state, fakeTheme, false);
+	assert.ok(lines.some((l) => l.includes("1/1")), "progress counts the pass");
+	assert.ok(!lines.some((l) => l.includes("☐ #")), `no open-item line left, got: ${JSON.stringify(lines)}`);
+});
+
+test("status bar carries both counters", () => {
+	const state = stateWithAcceptance();
+	const text = composeStatusText(state);
+	assert.ok(text?.includes("🧪 0/1"), `acceptance counter present, got: ${text}`);
+});
+
+test("/loop status spells out the acceptance goal and every item", () => {
+	const state = stateWithAcceptance();
+	const text = composeLoopStatusText(state);
+	assert.match(text, /验收目标 #\d+/);
+	assert.match(text, /没目标时改文件/);
+});
