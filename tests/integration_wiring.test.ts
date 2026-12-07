@@ -204,3 +204,33 @@ test("real assembly: user confirmation creates the goal", async () => {
 	);
 	assert.match(String(created.content?.[0]?.text), /goal draft #\d+ created/);
 });
+
+test("real assembly: verify counts as the running step's work", async () => {
+	const { tools } = boot();
+	const loop = tools.find((t) => t.name === "loop");
+	assert.ok(loop, "loop tool registered");
+	const ctx = { cwd: process.cwd(), hasUI: false };
+	await loop.execute("id", { action: "create_goal", title: "t", requirement: "r", understood: "u", notDoing: "n" }, undefined, undefined, ctx);
+	const activated = await loop.execute(
+		"id",
+		{
+			action: "activate_goal",
+			criteria: [
+				{ n: 1, kind: "machine", text: "a" },
+				{ n: 2, kind: "machine", text: "b" },
+				{ n: 3, kind: "machine", text: "c" },
+			],
+			verifyCommand: ["node", "x"],
+			todos: ["干活"],
+			branchMode: false,
+		},
+		undefined,
+		undefined,
+		ctx,
+	);
+	assert.match(String(activated.content?.[0]?.text), /goal activated/);
+	await loop.execute("id", { action: "start_todo", id: 1 }, undefined, undefined, ctx);
+	await loop.execute("id", { action: "verify" }, undefined, undefined, ctx);
+	const completed = await loop.execute("id", { action: "complete_todo", id: 1 }, undefined, undefined, ctx);
+	assert.match(String(completed.content?.[0]?.text), /step #1 completed/, "verify counted as the step's work");
+});

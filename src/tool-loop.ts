@@ -21,6 +21,7 @@ import {
 	reconcileGoal,
 	resetAcceptanceItem,
 	recordReview,
+	registerAction,
 	recordEvidence,
 	startTodo,
 	updateVerifyCommand,
@@ -345,6 +346,9 @@ export function registerLoopTool(rt: Runtime) {
 						truncated: result.truncated,
 						killed: result.killed,
 					}, output);
+					// verify ran the command — that is the step's work, even though
+					// the call itself goes through the loop tool.
+					registerAction(state);
 					if (result.code === 0) {
 						const hashNote = gitHead ? `, tree at ${gitHead.slice(0, 8)}` : "";
 						return done(
@@ -389,6 +393,8 @@ export function registerLoopTool(rt: Runtime) {
 						rawTail: verdict.rawTail,
 						unreliable: verdict.unreliable || !spawnOk,
 					});
+					// review ran the isolated reviewer — that is the step's work.
+					registerAction(state);
 					if (verdict.unreliable || !spawnOk) {
 						return done(`⚠️ review ran but its output can't be parsed — doesn't count (the reviewer didn't answer in format).\nRaw output tail:\n${verdict.rawTail.slice(-600)}`);
 					}
