@@ -376,22 +376,60 @@ export function resetAcceptanceItem(state: LoopState, id: number): RuleResult {
 }
 
 export type UserVerdictCommand =
-	| { kind: "pass"; id: number }
-	| { kind: "fail"; id: number; reason: string }
+	| { kind: "pass"; ids: number[] | "all" }
+	| { kind: "fail"; ids: number[] | "all"; reason: string }
 	| { kind: "error"; message: string }
 	| null;
 
-/** Parse `/loop pass 3` and `/loop fail 3 提示没出现`. Pure, exported for tests. */
+/** One selector: 27, #27, 50-52, #50-#52, 50,51,52, or all. */
+export function parseVerdictSelector(raw: string): number[] | "all" | null {
+	const s = raw.trim();
+	if (s === "all") return "all";
+	const parts = s.split(",").map((p) => p.trim()).filter(Boolean);
+	if (parts.length === 0) return null;
+	const ids: number[] = [];
+	for (const part of parts) {
+		const range = part.match(/^#?(\d+)\s*[-~]\s*#?(\d+)$/);
+		if (range) {
+			const start = Number(range[1]);
+			const end = Number(range[2]);
+			if (start > end) return null;
+			for (let i = start; i <= end; i++) ids.push(i);
+			continue;
+		}
+		const single = part.match(/^#?(\d+)$/);
+		if (!single) return null;
+		ids.push(Number(single[1]));
+	}
+	return ids.length ? [...new Set(ids)] : null;
+}
+
+/** Parse `/loop pass 3`, `/loop pass 50-52`, `/loop pass all`, `/loop fail 3 原因`. Pure, exported for tests. */
 export function parseUserVerdictCommand(args: string): UserVerdictCommand {
 	const trimmed = args.trim();
-	// The widget prints "#27", so the user types "#27" — accept both forms.
-	const pass = trimmed.match(/^pass\s+#?(\d+)$/);
-	if (pass) return { kind: "pass", id: Number(pass[1]) };
-	const fail = trimmed.match(/^fail\s+#?(\d+)\s+([\s\S]+)$/);
-	if (fail) return { kind: "fail", id: Number(fail[1]), reason: fail[2].trim() };
-	if (/^pass\b/.test(trimmed)) return { kind: "error", message: "用法:/loop pass <步骤编号>" };
-	if (/^fail\b/.test(trimmed)) return { kind: "error", message: "用法:/loop fail <步骤编号> <哪里不对>" };
+	const pass = trimmed.match(/^pass\s+(.+)$/);
+	if (pass) {
+		const sel = parseVerdictSelector(pass[1]);
+		if (!sel) return { kind: "error", message: "用法:/loop pass <编号|50-52|50,51|all>" };
+		return { kind: "pass", ids: sel };
+	}
+	const fail = trimmed.match(/^fail\s+(\S+)\s+([\s\S]+)$/);
+	if (fail) {
+		const sel = parseVerdictSelector(fail[1]);
+		if (!sel) return { kind: "error", message: "用法:/loop fail <编号|50-52|all> <哪里不对>" };
+		return { kind: "fail", ids: sel, reason: fail[2].trim() };
+	}
+	if (/^pass\b/.test(trimmed)) return { kind: "error", message: "用法:/loop pass <编号|50-52|50,51|all>" };
+	if (/^fail\b/.test(trimmed)) return { kind: "error", message: "用法:/loop fail <编号|50-52|all> <哪里不对>" };
 	return null;
+}
+
+/** Resolve a selector to concrete ids: "all" means every open acceptance item. */
+export function resolveVerdictTargets(state: LoopState, ids: number[] | "all"): number[] {
+	if (ids === "all") {
+		return state.todos.filter((t) => t.origin === "acceptance" && (t.status === "pending" || t.status === "in_progress")).map((t) => t.id);
+	}
+	return ids;
 }
 
 // ---------------------------------------------------------------------------

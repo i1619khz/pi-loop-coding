@@ -19,7 +19,7 @@ import { registerCommitTool } from "./tool-commit.ts";
 import { registerPromptSections } from "./prompt-sections.ts";
 import { registerGates } from "./gates.ts";
 import { registerCompactGuard } from "./compact-guard.ts";
-import { applyUserVerdict, closeAcceptanceGoal, decideWriteGate, parseUserVerdictCommand, registerMutation } from "./state/store.ts";
+import { applyUserVerdict, closeAcceptanceGoal, decideWriteGate, parseUserVerdictCommand, registerMutation, resolveVerdictTargets } from "./state/store.ts";
 import { projectToFile } from "./persist/projection.ts";
 import { intentRendererResolver, registerIntentWrappedTools } from "./intent/wrap.ts";
 import { loopToolRendererResolver } from "./render/loop-render.ts";
@@ -101,18 +101,28 @@ export default function loopCoding(pi: ExtensionAPI) {
 					ctx.ui.notify(verdict.message, "warning");
 					return;
 				}
-				const r = applyUserVerdict(rt.state, verdict.id, verdict.kind, verdict.kind === "fail" ? verdict.reason : undefined);
-				if (!r.ok) {
-					ctx.ui.notify(r.error, "warning");
+				const targets = resolveVerdictTargets(rt.state, verdict.ids);
+				if (targets.length === 0) {
+					ctx.ui.notify("没有待判定的验收项。", "info");
 					return;
 				}
+				const results = targets.map((id) => ({
+					id,
+					result: applyUserVerdict(rt.state, id, verdict.kind, verdict.kind === "fail" ? verdict.reason : undefined),
+				}));
+				const done = results.filter((x) => x.result.ok);
+				const missed = results.filter((x) => !x.result.ok);
 				rt.persist();
 				projectToFile(rt.state, ctx.cwd).catch(() => {});
 				rt.updateWidget(ctx);
-				ctx.ui.notify(
-					verdict.kind === "pass" ? `✅ 验收步骤 #${verdict.id} 通过。` : `❌ 验收步骤 #${verdict.id} 打回:${verdict.reason}`,
-					"info",
-				);
+				const lines: string[] = [];
+				if (done.length > 0) {
+					lines.push(`✅ ${verdict.kind === "pass" ? "通过" : "打回"} ${done.length} 条:${done.map((x) => `#${x.id}`).join(" ")}`);
+				}
+				if (missed.length > 0) {
+					lines.push(`⚠️ ${missed.length} 条没动:${missed.map((x) => `#${x.id} ${!x.result.ok ? x.result.error : ""}`).join("; ")}`);
+				}
+				ctx.ui.notify(lines.join("\n"), "info");
 				return;
 			}
 			// /loop close — the user closes their own inbox. The development goal

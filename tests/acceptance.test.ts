@@ -214,11 +214,43 @@ test("a legacy failed item blocks closing the new acceptance goal", () => {
 });
 
 test("parse /loop pass and fail commands", () => {
-	assert.deepEqual(store.parseUserVerdictCommand("pass 3"), { kind: "pass", id: 3 });
-	assert.deepEqual(store.parseUserVerdictCommand("pass #3"), { kind: "pass", id: 3 }, "the widget prints #, accept it");
-	assert.deepEqual(store.parseUserVerdictCommand("fail 3 提示没出现"), { kind: "fail", id: 3, reason: "提示没出现" });
-	assert.deepEqual(store.parseUserVerdictCommand("fail #3 提示没出现"), { kind: "fail", id: 3, reason: "提示没出现" });
+	assert.deepEqual(store.parseUserVerdictCommand("pass 3"), { kind: "pass", ids: [3] });
+	assert.deepEqual(store.parseUserVerdictCommand("pass #3"), { kind: "pass", ids: [3] }, "the widget prints #, accept it");
+	assert.deepEqual(store.parseUserVerdictCommand("pass 50-52"), { kind: "pass", ids: [50, 51, 52] });
+	assert.deepEqual(store.parseUserVerdictCommand("pass 50,51"), { kind: "pass", ids: [50, 51] });
+	assert.deepEqual(store.parseUserVerdictCommand("pass all"), { kind: "pass", ids: "all" });
+	assert.deepEqual(store.parseUserVerdictCommand("fail 3 提示没出现"), { kind: "fail", ids: [3], reason: "提示没出现" });
+	assert.deepEqual(store.parseUserVerdictCommand("fail 50-52 没看到"), { kind: "fail", ids: [50, 51, 52], reason: "没看到" });
+	assert.deepEqual(store.parseUserVerdictCommand("fail all 都没看到"), { kind: "fail", ids: "all", reason: "都没看到" });
 	assert.equal(store.parseUserVerdictCommand("pass")?.kind, "error");
 	assert.equal(store.parseUserVerdictCommand("fail")?.kind, "error");
 	assert.equal(store.parseUserVerdictCommand("close"), null);
+});
+
+test("selector parses ranges, lists and all", () => {
+	assert.deepEqual(store.parseVerdictSelector("50-52"), [50, 51, 52]);
+	assert.deepEqual(store.parseVerdictSelector("#50-#52"), [50, 51, 52]);
+	assert.deepEqual(store.parseVerdictSelector("50,51"), [50, 51]);
+	assert.deepEqual(store.parseVerdictSelector("50-52,55"), [50, 51, 52, 55]);
+	assert.equal(store.parseVerdictSelector("all"), "all");
+	assert.equal(store.parseVerdictSelector("52-50"), null, "reversed range refused");
+	assert.equal(store.parseVerdictSelector("abc"), null);
+});
+
+test("resolve all targets only the open acceptance items", () => {
+	const state = freshState();
+	store.ensureAcceptanceGoal(state);
+	store.addAcceptanceItems(state, ["a → b", "c → d"]);
+	store.applyUserVerdict(state, state.todos[0].id, "pass");
+	assert.deepEqual(store.resolveVerdictTargets(state, "all"), [state.todos[1].id], "passed items are not targeted again");
+});
+
+test("batch fail records the reason on every item", () => {
+	const state = freshState();
+	store.ensureAcceptanceGoal(state);
+	store.addAcceptanceItems(state, ["a → b", "c → d"]);
+	for (const id of store.resolveVerdictTargets(state, "all")) {
+		store.applyUserVerdict(state, id, "fail", "都没看到");
+	}
+	assert.ok(state.todos.every((t) => t.status === "voided" && t.voidReason === "都没看到"));
 });
