@@ -216,7 +216,7 @@ export function registerLoopTool(rt: Runtime) {
 					return done(`▶ step #${params.id} in progress.`);
 				}
 				case "complete_todo": {
-					const r = completeTodo(state, params.id ?? -1);
+					const r = completeTodo(state, params.id ?? -1, "model");
 					if (!r.ok) return fail(r.error);
 					// Branch mode: a step is a commit unit. We remind — never commit
 					// for the user; the message is theirs to write.
@@ -227,7 +227,7 @@ export function registerLoopTool(rt: Runtime) {
 				}
 				case "void_todo": {
 					if (!params.why) return fail("voiding a step requires a reason (why).");
-					const r = voidTodo(state, params.id ?? -1, params.why);
+					const r = voidTodo(state, params.id ?? -1, params.why, "model");
 					if (!r.ok) return fail(r.error);
 					return done(`〜 step #${params.id} voided: ${params.why}`);
 				}

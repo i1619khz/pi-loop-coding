@@ -174,9 +174,31 @@ export function abandonGoal(state: LoopState, reason: string): RuleResult {
  * reducer's exhaustive validation: dependency cycles, dangling blockers,
  * sibling batch references, one-way transitions.
  */
+/**
+ * Acceptance steps are instructions for a person, not work items for the
+ * model: each must say what the user does and what they should see. The
+ * arrow is the format — «动作 → 预期». A step that reads «确认功能正常»
+ * cannot be tried, so it is refused at the door.
+ */
+function acceptanceFormatGate(goal: Goal, items: AddTodoItem[]): RuleResult {
+	if (goal.kind !== "acceptance") return ok;
+	const bad = items.find((it) => {
+		const [action, expected] = it.text.split("→");
+		return !action?.trim() || !expected?.trim();
+	});
+	if (bad) {
+		return err(
+			`acceptance step "${bad.text}" isn't something the user can try — write it as «动作 → 预期», e.g. «没目标时让我改文件 → 看到拒绝提示».`,
+		);
+	}
+	return ok;
+}
+
 export function addTodos(state: LoopState, items: AddTodoItem[]): RuleResult {
 	const goal = state.goal;
 	if (!goal || goal.status !== "active") return err("no active goal — todos must hang under an activated goal, orphan todos are not allowed.");
+	const format = acceptanceFormatGate(goal, items);
+	if (!format.ok) return format;
 	const result = applyTodoMutation(state.todos, "add", { items, goalId: goal.id, now: new Date().toISOString() });
 	if (result.op.kind === "error") return err(result.op.message);
 	state.todos = result.todos;
@@ -192,14 +214,33 @@ export function startTodo(state: LoopState, id: number): RuleResult {
 	return ok;
 }
 
-export function completeTodo(state: LoopState, id: number): RuleResult {
+/** Who is giving the verdict on a step. Acceptance steps only take the user's. */
+export type VerdictBy = "model" | "user";
+
+/**
+ * Acceptance goals are the user's to close, one step at a time. The model
+ * writes the checklist; only the person who tried each item can say it
+ * passed or failed. Enforced here, not in the tool, so every path obeys.
+ */
+function acceptanceVerdictGate(state: LoopState, by: VerdictBy): RuleResult {
+	if (state.goal?.kind === "acceptance" && by !== "user") {
+		return err("acceptance steps are the user's verdict — the model can't close them. Ask the user to run /loop pass <id> or /loop fail <id> <reason>.");
+	}
+	return ok;
+}
+
+export function completeTodo(state: LoopState, id: number, by: VerdictBy = "model"): RuleResult {
+	const gate = acceptanceVerdictGate(state, by);
+	if (!gate.ok) return gate;
 	const result = applyTodoMutation(state.todos, "complete", { id, now: new Date().toISOString() });
 	if (result.op.kind === "error") return err(result.op.message);
 	state.todos = result.todos;
 	return ok;
 }
 
-export function voidTodo(state: LoopState, id: number, reason: string): RuleResult {
+export function voidTodo(state: LoopState, id: number, reason: string, by: VerdictBy = "model"): RuleResult {
+	const gate = acceptanceVerdictGate(state, by);
+	if (!gate.ok) return gate;
 	const result = applyTodoMutation(state.todos, "void", { id, why: reason });
 	if (result.op.kind === "error") return err(result.op.message);
 	state.todos = result.todos;
