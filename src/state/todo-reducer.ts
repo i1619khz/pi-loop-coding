@@ -17,7 +17,7 @@
  */
 
 import { detectCycle } from "./task-graph.ts";
-import type { Todo, TodoStatus } from "./types.ts";
+import type { Todo, TodoOrigin, TodoStatus } from "./types.ts";
 
 // ---------------------------------------------------------------------------
 // Transition table — OUR discipline, not rpiv's (theirs allows regression
@@ -76,6 +76,7 @@ function errorResult(todos: Todo[], message: string): TodoMutationResult {
 
 export interface AddTodoItem {
 	text: string;
+	origin?: TodoOrigin;
 	activeForm?: string;
 	description?: string;
 	blockedBy?: number[];
@@ -157,6 +158,7 @@ export function applyTodoMutation(todos: Todo[], action: TodoAction, params: Tod
 			const created: Todo[] = items.map((item, i) => ({
 				id: nextIds[i],
 				goalId: base,
+				origin: item.origin ?? "development",
 				text: item.text.trim(),
 				status: "pending" as const,
 				rework: item.rework === true,

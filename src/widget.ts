@@ -39,19 +39,26 @@ export function composeWidgetLines(state: LoopState, theme: WidgetTheme, quickMo
 		}
 	}
 
+	const acceptanceTodos = state.todos.filter((t) => t.origin === "acceptance");
+	const failedAll = acceptanceTodos.filter((t) => t.status === "voided");
 	const acc = state.acceptance;
 	if (acc && acc.status === "active") {
-		const items = state.todos.filter((t) => t.goalId === acc.id);
-		const open = items.filter((t) => t.status === "pending" || t.status === "in_progress");
+		const items = acceptanceTodos.filter((t) => t.goalId === acc.id);
 		const done = items.filter((t) => t.status === "completed").length;
-		const failed = items.filter((t) => t.status === "voided");
-		lines.push(theme.fg("accent", `🧪 验收 ${done}/${items.length}${failed.length ? ` · 打回 ${failed.length}` : ""}`));
-		// Failed items stay on screen with their reason: they are open problems,
-		// not a closed record.
-		for (const t of failed.slice(0, 4)) {
+		lines.push(theme.fg("accent", `🧪 验收 ${done}/${items.length}${failedAll.length ? ` · 打回 ${failedAll.length}` : ""}`));
+	} else if (failedAll.length > 0) {
+		lines.push(theme.fg("accent", `🧪 打回 ${failedAll.length} 条未处理`));
+	}
+	if (failedAll.length > 0) {
+		// Failed items stay on screen with their reason, even from a closed
+		// acceptance goal: they are open problems, not a closed record.
+		for (const t of failedAll.slice(0, 4)) {
 			lines.push(theme.fg("warning", `❌ #${t.id} ${truncate(t.text, 44)} —— ${truncate(t.voidReason ?? "", 24)}`));
 		}
-		if (failed.length > 4) lines.push(theme.fg("muted", `…还有 ${failed.length - 4} 条打回,敲 /loop 看全部`));
+		if (failedAll.length > 4) lines.push(theme.fg("muted", `…还有 ${failedAll.length - 4} 条打回,敲 /loop 看全部`));
+	}
+	if (acc && acc.status === "active") {
+		const open = acceptanceTodos.filter((t) => t.goalId === acc.id && (t.status === "pending" || t.status === "in_progress"));
 		const shown = open.slice(0, 6);
 		for (const t of shown) lines.push(`${theme.fg("muted", "☐ ")}#${t.id} ${truncate(t.text, 56)}`);
 		if (open.length > shown.length) lines.push(theme.fg("muted", `…还有 ${open.length - shown.length} 条,敲 /loop 看全部`));
@@ -70,11 +77,15 @@ export function composeStatusText(state: LoopState): string | undefined {
 		const done = steps.filter((t) => t.status === "completed").length;
 		parts.push(`🎯 ${done}/${steps.length}`);
 	}
+	const acceptanceTodos = state.todos.filter((t) => t.origin === "acceptance");
+	const failed = acceptanceTodos.filter((t) => t.status === "voided").length;
 	const acc = state.acceptance;
 	if (acc && acc.status === "active") {
-		const items = state.todos.filter((t) => t.goalId === acc.id);
+		const items = acceptanceTodos.filter((t) => t.goalId === acc.id);
 		const done = items.filter((t) => t.status === "completed").length;
-		parts.push(`🧪 ${done}/${items.length}`);
+		parts.push(`🧪 ${done}/${items.length}${failed ? ` · ❌${failed}` : ""}`);
+	} else if (failed > 0) {
+		parts.push(`🧪 ❌${failed}`);
 	}
 	return parts.length ? parts.join("  ") : undefined;
 }
@@ -97,14 +108,20 @@ export function composeLoopStatusText(state: LoopState): string {
 		lines.push(`修改次数=${state.mutationSeq} 验证记录数=${state.evidence.length}`);
 	}
 	const acc = state.acceptance;
+	const acceptanceTodos = state.todos.filter((t) => t.origin === "acceptance");
 	if (acc) {
 		lines.push("", `🧪 验收目标 #${acc.id} [${acc.status}]`);
-		const items = state.todos.filter((t) => t.goalId === acc.id);
+		const items = acceptanceTodos.filter((t) => t.goalId === acc.id);
 		if (items.length === 0) lines.push("  (没有验收项)");
 		for (const t of items) {
 			const mark = t.status === "completed" ? "✅" : t.status === "voided" ? "❌" : "☐";
 			lines.push(`  ${mark} #${t.id} ${t.text}${t.voidReason ? ` (打回:${t.voidReason})` : ""}`);
 		}
+	}
+	const legacyFailed = acceptanceTodos.filter((t) => t.status === "voided" && (!acc || t.goalId !== acc.id));
+	if (legacyFailed.length > 0) {
+		lines.push("", `🧪 历史打回项 ${legacyFailed.length} 条`);
+		for (const t of legacyFailed) lines.push(`  ❌ #${t.id} ${t.text} (打回:${t.voidReason})`);
 	}
 	return lines.join("\n");
 }

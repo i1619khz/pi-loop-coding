@@ -63,6 +63,17 @@ test("widget shows failed items with their reason", () => {
 	);
 });
 
+test("widget keeps a failed item from a closed acceptance goal visible", () => {
+	const state = stateWithAcceptance();
+	const id = state.todos[0].id;
+	store.applyUserVerdict(state, id, "fail", "旧问题");
+	// simulate history: the old goal is closed and a new one opens
+	state.acceptance!.status = "completed";
+	store.createGoal(state, "新验收", "r", "acceptance");
+	const lines = composeWidgetLines(state, fakeTheme, false);
+	assert.ok(lines.some((l) => l.includes("旧问题")), `legacy failed item stays visible, got: ${JSON.stringify(lines)}`);
+});
+
 test("/loop status spells out the acceptance goal and every item", () => {
 	const state = stateWithAcceptance();
 	const text = composeLoopStatusText(state);

@@ -78,9 +78,14 @@ export interface Goal {
  */
 export type TodoStatus = "pending" | "in_progress" | "completed" | "voided";
 
+/** Where a todo came from: a development step or a user acceptance item. */
+export type TodoOrigin = "development" | "acceptance";
+
 export interface Todo {
 	id: number;
 	goalId: number;
+	/** Development steps and acceptance items share one list; the origin says which. */
+	origin?: TodoOrigin;
 	text: string;
 	status: TodoStatus;
 	/** True if appended as rework (verify failure / review rejection). */

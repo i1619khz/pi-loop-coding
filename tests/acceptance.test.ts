@@ -170,6 +170,49 @@ test("the user can overrule a fail with a pass", () => {
 	assert.equal(state.todos[0].voidReason, undefined);
 });
 
+test("todos carry their origin", () => {
+	const state = freshState();
+	activeDevelopmentGoal(state);
+	store.addTodos(state, [{ text: "干活" }]);
+	assert.equal(state.todos[0].origin, "development");
+	store.ensureAcceptanceGoal(state);
+	store.addAcceptanceItems(state, ["a → b"]);
+	assert.equal(state.todos[1].origin, "acceptance");
+});
+
+test("a failed item from a closed acceptance goal can be re-judged and reset", () => {
+	const state = freshState();
+	store.ensureAcceptanceGoal(state);
+	store.addAcceptanceItems(state, ["a → b"]);
+	const id = state.todos[0].id;
+	store.applyUserVerdict(state, id, "fail", "旧问题");
+	// simulate history: the old goal is closed and a new one opens
+	state.acceptance!.status = "completed";
+	store.createGoal(state, "新验收", "r", "acceptance");
+
+	const reopen = store.resetAcceptanceItem(state, id);
+	assert.ok(reopen.ok, "model can send a legacy failed item back");
+	assert.equal(state.todos[0].status, "pending");
+
+	store.applyUserVerdict(state, id, "fail", "还是不行");
+	const pass = store.applyUserVerdict(state, id, "pass");
+	assert.ok(pass.ok, "user can overrule a legacy failed item");
+	assert.equal(state.todos[0].status, "completed");
+});
+
+test("a legacy failed item blocks closing the new acceptance goal", () => {
+	const state = freshState();
+	store.ensureAcceptanceGoal(state);
+	store.addAcceptanceItems(state, ["a → b"]);
+	const id = state.todos[0].id;
+	store.applyUserVerdict(state, id, "fail", "旧问题");
+	state.acceptance!.status = "completed";
+	store.createGoal(state, "新验收", "r", "acceptance");
+	const r = store.closeAcceptanceGoal(state);
+	assert.equal(r.ok, false);
+	assert.match(r.ok ? "" : r.error, /failed step/);
+});
+
 test("parse /loop pass and fail commands", () => {
 	assert.deepEqual(store.parseUserVerdictCommand("pass 3"), { kind: "pass", id: 3 });
 	assert.deepEqual(store.parseUserVerdictCommand("pass #3"), { kind: "pass", id: 3 }, "the widget prints #, accept it");

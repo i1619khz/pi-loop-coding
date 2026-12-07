@@ -381,7 +381,7 @@ export function registerLoopTool(rt: Runtime) {
 								`acceptance has ${open.length} step(s) without a verdict — the user runs /loop pass <id> or /loop fail <id> <reason> for each.`,
 							);
 						}
-						const failed = state.todos.filter((t) => t.goalId === goal.id && t.status === "voided");
+						const failed = state.todos.filter((t) => t.origin === "acceptance" && t.status === "voided");
 						const r = closeAcceptanceGoal(state);
 						if (!r.ok) return fail(r.error);
 						const note = failed.length
@@ -443,11 +443,16 @@ export function registerLoopTool(rt: Runtime) {
 						);
 					}
 					const acc = state.acceptance;
+					const acceptanceTodos = state.todos.filter((t) => t.origin === "acceptance");
 					if (acc) {
-						const accTodos = state.todos
+						const accTodos = acceptanceTodos
 							.filter((t) => t.goalId === acc.id)
 							.map((t) => `${t.status === "completed" ? "✅" : t.status === "voided" ? "❌" : "☐"} #${t.id} ${t.text}${t.voidReason ? ` (failed: ${t.voidReason})` : ""}`);
 						parts.push(`🧪 acceptance goal #${acc.id} [${acc.status}]\n${accTodos.join("\n") || "  (no items)"}`);
+					}
+					const legacyFailed = acceptanceTodos.filter((t) => t.status === "voided" && (!acc || t.goalId !== acc.id));
+					if (legacyFailed.length > 0) {
+						parts.push(`🧪 legacy failed items ${legacyFailed.length}\n${legacyFailed.map((t) => `❌ #${t.id} ${t.text} (failed: ${t.voidReason})`).join("\n")}`);
 					}
 					return done(parts.join("\n\n"));
 				}

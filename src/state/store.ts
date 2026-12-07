@@ -275,7 +275,7 @@ export function addTodos(state: LoopState, items: AddTodoItem[]): RuleResult {
 	if (!goal || goal.status !== "active") return err("no active goal — todos must hang under an activated goal, orphan todos are not allowed.");
 	const format = acceptanceFormatGate(goal, items);
 	if (!format.ok) return format;
-	const result = applyTodoMutation(state.todos, "add", { items, goalId: goal.id, now: new Date().toISOString() });
+	const result = applyTodoMutation(state.todos, "add", { items: items.map((item) => ({ ...item, origin: "development" as const })), goalId: goal.id, now: new Date().toISOString() });
 	if (result.op.kind === "error") return err(result.op.message);
 	state.todos = result.todos;
 	state.nextTodoId = state.todos.reduce((m, t) => Math.max(m, t.id), 0) + 1;
@@ -289,7 +289,7 @@ export function addAcceptanceItems(state: LoopState, items: string[]): RuleResul
 	if (!goal || goal.status !== "active") return err("no active acceptance goal — items arrive when a development goal closes.");
 	const format = acceptanceFormatGate(goal, items.map((text) => ({ text })));
 	if (!format.ok) return format;
-	const result = applyTodoMutation(state.todos, "add", { items: items.map((text) => ({ text })), goalId: goal.id, now: new Date().toISOString() });
+	const result = applyTodoMutation(state.todos, "add", { items: items.map((text) => ({ text, origin: "acceptance" as const })), goalId: goal.id, now: new Date().toISOString() });
 	if (result.op.kind === "error") return err(result.op.message);
 	state.todos = result.todos;
 	state.nextTodoId = state.todos.reduce((m, t) => Math.max(m, t.id), 0) + 1;
@@ -342,9 +342,9 @@ export function voidTodo(state: LoopState, id: number, reason: string, by: Verdi
  * with a reason — a failure without a reason is a dead end for the model.
  */
 export function applyUserVerdict(state: LoopState, id: number, verdict: "pass" | "fail", reason?: string): RuleResult {
-	const goal = state.acceptance;
-	if (!goal || goal.status !== "active") return err("no active acceptance goal — there is nothing for the user to judge right now.");
-	const todo = state.todos.find((t) => t.id === id && t.goalId === goal.id);
+	// Find by origin, not by the current goal: a failed item from a closed
+	// acceptance goal is still the user's to judge, and must not be lost.
+	const todo = state.todos.find((t) => t.id === id && t.origin === "acceptance");
 	if (!todo) return err(`no acceptance step #${id}.`);
 	// The user may overrule an earlier verdict — a mistaken fail can become a
 	// pass, and a mistaken pass can become a fail. The model has no such path.
@@ -366,9 +366,7 @@ export function applyUserVerdict(state: LoopState, id: number, verdict: "pass" |
  * the user's.
  */
 export function resetAcceptanceItem(state: LoopState, id: number): RuleResult {
-	const goal = state.acceptance;
-	if (!goal || goal.status !== "active") return err("no active acceptance goal.");
-	const todo = state.todos.find((t) => t.id === id && t.goalId === goal.id);
+	const todo = state.todos.find((t) => t.id === id && t.origin === "acceptance");
 	if (!todo) return err(`no acceptance step #${id}.`);
 	if (todo.status === "pending") return err(`step #${id} is already waiting for a verdict.`);
 	if (todo.status !== "voided") return err(`only a failed step can be sent back — #${id} is ${todo.status}.`);
@@ -574,7 +572,7 @@ export function closeAcceptanceGoal(state: LoopState): RuleResult {
 	if (open.length > 0) return err(`acceptance has ${open.length} step(s) without a verdict.`);
 	// A failed item is an open problem, not a closed record — closing the
 	// goal with one still here would silently drop what the user found.
-	const failed = state.todos.filter((t) => t.goalId === goal.id && t.status === "voided");
+	const failed = state.todos.filter((t) => t.origin === "acceptance" && t.status === "voided");
 	if (failed.length > 0) return err(`acceptance has ${failed.length} failed step(s) — fix them or re-judge them before closing.`);
 	goal.status = "completed";
 	goal.closedAt = new Date().toISOString();

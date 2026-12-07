@@ -11,7 +11,7 @@
  * - state is copied on the way out so callers never alias branch data.
  */
 
-import { EMPTY_STATE, type Goal, type GoalKind, type LoopState } from "./types.ts";
+import { EMPTY_STATE, type Goal, type GoalKind, type LoopState, type Todo, type TodoOrigin } from "./types.ts";
 
 export const STATE_ENTRY_TYPE = "loop-coding-state";
 
@@ -53,6 +53,7 @@ function isTodo(v: unknown): boolean {
 	return (
 		isInt(t.id) &&
 		isInt(t.goalId) &&
+		optional(t.origin, (x) => x === "development" || x === "acceptance") &&
 		isString(t.text) &&
 		TODO_STATUSES.has(t.status as string) &&
 		typeof t.rework === "boolean" &&
@@ -104,12 +105,21 @@ function copyGoal(g: Goal, fallback: GoalKind): Goal {
 	};
 }
 
+function inferOrigin(t: Todo, s: LoopState): TodoOrigin {
+	if (t.origin === "acceptance" || t.origin === "development") return t.origin;
+	if (s.acceptance?.id === t.goalId) return "acceptance";
+	if (s.goal?.id === t.goalId) return "development";
+	// Old sessions kept no origin: a voided item from a closed goal is the
+	// one that must not be lost — treat it as an acceptance failure.
+	return t.status === "voided" ? "acceptance" : "development";
+}
+
 function copyState(s: LoopState): LoopState {
 	return {
 		...s,
 		goal: s.goal ? copyGoal(s.goal, "development") : undefined,
 		acceptance: s.acceptance ? copyGoal(s.acceptance, "acceptance") : undefined,
-		todos: s.todos.map((t) => ({ ...t })),
+		todos: s.todos.map((t) => ({ ...t, origin: inferOrigin(t, s) })),
 		evidence: s.evidence.map((e) => ({ ...e, command: [...e.command] })),
 	};
 }
