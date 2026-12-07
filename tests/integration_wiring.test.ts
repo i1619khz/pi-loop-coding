@@ -1,0 +1,72 @@
+/**
+ * Integration wiring — the tests that were missing the first time around.
+ * The unit tests proved the wrapper *can* block; these prove the real
+ * assembly actually passes the gate to edit/write, and that a refused
+ * activation leaves the goal as a draft instead of freezing it active.
+ */
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import loopCoding from "../src/index.ts";
+
+interface RegisteredTool {
+	name: string;
+	execute: (...args: any[]) => Promise<any>;
+}
+
+function boot(): RegisteredTool[] {
+	const tools: RegisteredTool[] = [];
+	const fakePi = {
+		registerTool: (t: RegisteredTool) => tools.push(t),
+		registerToolRenderer: () => {},
+		on: () => {},
+		registerCommand: () => {},
+		exec: async () => ({ code: 0, stdout: "", stderr: "", truncated: false, killed: false }),
+		appendEntry: () => {},
+	};
+	loopCoding(fakePi as never);
+	return tools;
+}
+
+test("real assembly: no active goal refuses edit and write", async () => {
+	const tools = boot();
+	const edit = tools.find((t) => t.name === "edit");
+	const write = tools.find((t) => t.name === "write");
+	assert.ok(edit && write, "edit and write registered");
+
+	const editResult = await edit.execute("id", { i: "改文件:测试", path: "x.ts", oldText: "a", newText: "b" }, undefined, undefined, { cwd: process.cwd() });
+	assert.equal(editResult.isError, true, "edit must be refused with no goal");
+	assert.match(String(editResult.content?.[0]?.text), /no active goal/);
+
+	const writeResult = await write.execute("id", { i: "写文件:测试", path: "x.ts", content: "x" }, undefined, undefined, { cwd: process.cwd() });
+	assert.equal(writeResult.isError, true, "write must be refused with no goal");
+	assert.match(String(writeResult.content?.[0]?.text), /no active goal/);
+});
+
+test("real assembly: a refused activation leaves the goal as a draft", async () => {
+	const tools = boot();
+	const loop = tools.find((t) => t.name === "loop");
+	assert.ok(loop, "loop tool registered");
+
+	await loop.execute("id", { action: "create_goal", title: "测试目标", requirement: "验证激活失败" }, undefined, undefined, { cwd: process.cwd() });
+	const refused = await loop.execute(
+		"id",
+		{
+			action: "activate_goal",
+			criteria: [
+				{ n: 1, kind: "machine", text: "a" },
+				{ n: 2, kind: "machine", text: "b" },
+				{ n: 3, kind: "machine", text: "c" },
+			],
+			verifyCommand: ["node", "x"],
+		},
+		undefined,
+		undefined,
+		{ cwd: process.cwd() },
+	);
+	assert.match(String(refused.content?.[0]?.text), /first batch of steps/, "activation refused for missing steps");
+
+	const status = await loop.execute("id", { action: "get_status" }, undefined, undefined, { cwd: process.cwd() });
+	const text = String(status.content?.[0]?.text);
+	assert.match(text, /\[draft\]/, `goal must still be a draft, got: ${text}`);
+	assert.match(text, /steps:\s*\n\s*\(none\)/, "no steps attached");
+});

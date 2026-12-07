@@ -55,6 +55,34 @@ test("a goal with only human criteria can close — no machine evidence required
 	assert.equal(report.canClose, true, `expected closeable, blockers: ${JSON.stringify(report.blockers)}`);
 });
 
+test("a goal with only review criteria can close once the review passes", () => {
+	const state = freshState();
+	store.createGoal(state, "纯审查", "独立审查");
+	store.activateGoal(state, [
+		{ n: 1, kind: "review", text: "a" },
+		{ n: 2, kind: "review", text: "b" },
+		{ n: 3, kind: "review", text: "c" },
+	]);
+	store.addTodos(state, [{ text: "干活" }]);
+	store.startTodo(state, 1);
+	store.completeTodo(state, 1);
+	state.review = {
+		goalId: 1,
+		mutationSeq: state.mutationSeq,
+		at: "",
+		passed: true,
+		perCriterion: [
+			{ n: 1, verdict: "pass", note: "" },
+			{ n: 2, verdict: "pass", note: "" },
+			{ n: 3, verdict: "pass", note: "" },
+		],
+		rawTail: "",
+		unreliable: false,
+	};
+	const report = store.reconcileGoal(state, { humanConfirmed: [] });
+	assert.equal(report.canClose, true, `expected closeable, blockers: ${JSON.stringify(report.blockers)}`);
+});
+
 test("machine criteria still demand fresh evidence — the fix didn't loosen the gate", () => {
 	const state = freshState();
 	store.createGoal(state, "机器验收", "跑测试");
