@@ -1,0 +1,4 @@
+# oxfmt expects LF everywhere; Windows autocrlf would rewrite the working
+# tree to CRLF on checkout and fmt --check goes red on content that is
+# byte-identical in the repo. Pin LF so what git stores is what you get.
+* text=auto eol=lf
