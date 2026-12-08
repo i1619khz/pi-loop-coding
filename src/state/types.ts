@@ -87,6 +87,8 @@ export interface StepReport {
 	evidence: string;
 	unverified: string;
 	next: string;
+	/** Against the goal: still on it, or drifting? A step that can't say is a step to stop. */
+	drift: string;
 }
 
 export interface Todo {

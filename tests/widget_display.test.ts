@@ -123,6 +123,7 @@ test("widget no longer shows the step report — the transcript does", () => {
 		evidence: "单元测试通过",
 		unverified: "无",
 		next: "跑完整验证和提交",
+		drift: "还在目标上",
 	});
 	const lines = composeWidgetLines(state, fakeTheme, false);
 	assert.ok(!lines.some((l) => l.includes("📝")), `no report line in the widget, got: ${JSON.stringify(lines)}`);

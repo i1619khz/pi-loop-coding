@@ -155,6 +155,9 @@ export function registerLoopTool(rt: Runtime) {
 			),
 			unverified: Type.Optional(Type.String({ description: "what is still unverified; write 无 when nothing is (complete_todo)" })),
 			next: Type.Optional(Type.String({ description: "what comes next (complete_todo)" })),
+			drift: Type.Optional(
+				Type.String({ description: "against the goal: still on it, or drifting? Say so in your own words (complete_todo)" }),
+			),
 		}),
 
 		async execute(_toolCallId, params, signal, _onUpdate, ctx) {
@@ -318,12 +321,13 @@ export function registerLoopTool(rt: Runtime) {
 				}
 				case "complete_todo": {
 					const report =
-						params.did || params.evidence || params.unverified || params.next
+						params.did || params.evidence || params.unverified || params.next || params.drift
 							? {
 									did: params.did ?? "",
 									evidence: params.evidence ?? "",
 									unverified: params.unverified ?? "",
 									next: params.next ?? "",
+									drift: params.drift ?? "",
 								}
 							: undefined;
 					const r = completeTodo(state, params.id ?? -1, report, "model");
@@ -337,7 +341,7 @@ export function registerLoopTool(rt: Runtime) {
 					// the user reads the conversation, and a step that says nothing is
 					// exactly the silence this report exists to break.
 					const reportText = report
-						? `\ndid: ${report.did}\nevidence: ${report.evidence}\nunverified: ${report.unverified}\nnext: ${report.next}`
+						? `\ndid: ${report.did}\nevidence: ${report.evidence}\nunverified: ${report.unverified}\nnext: ${report.next}\ndrift: ${report.drift}`
 						: "";
 					return done(`✅ step #${params.id} completed.${reportText}${hint}`);
 				}

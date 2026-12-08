@@ -9,7 +9,13 @@ function freshState(): LoopState {
 }
 
 /** A passing step report — the fields complete_todo demands. */
-const REPORT = { did: "改了状态存储的实现", evidence: "单元测试全部通过", unverified: "无", next: "跑完整验证和提交" };
+const REPORT = {
+	did: "改了状态存储的实现",
+	evidence: "单元测试全部通过",
+	unverified: "无",
+	next: "跑完整验证和提交",
+	drift: "还在目标上,没有跑偏",
+};
 
 /** Set an active goal directly — these tests exercise store policy, not the activation gate. */
 function activeGoalWith(state: LoopState, criteria: Criterion[], kind: "development" | "acceptance" = "development"): void {
@@ -486,9 +492,21 @@ test("a completed step needs a report — no report, no completion", () => {
 });
 
 test("thin report fields are refused", () => {
-	const check = store.validateStepReport({ did: "做了", evidence: "测试通过", unverified: "无", next: "继续干活" });
+	const check = store.validateStepReport({
+		did: "做了",
+		evidence: "测试通过",
+		unverified: "无",
+		next: "继续干活",
+		drift: "在目标上",
+	});
 	assert.equal(check.ok, false);
 	assert.match(check.ok ? "" : check.error, /too thin/);
+});
+
+test("a report without a drift check is refused", () => {
+	const check = store.validateStepReport({ ...REPORT, drift: "" });
+	assert.equal(check.ok, false);
+	assert.match(check.ok ? "" : check.error, /drift/);
 });
 
 test("unverified 无 is a complete answer", () => {

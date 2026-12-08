@@ -362,6 +362,7 @@ export function validateStepReport(report?: StepReport): RuleResult {
 		["evidence", report.evidence],
 		["unverified", report.unverified],
 		["next", report.next],
+		["drift", report.drift],
 	];
 	const thin = fields.find(([name, value]) => {
 		const v = (value ?? "").trim();
