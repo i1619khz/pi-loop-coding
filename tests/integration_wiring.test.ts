@@ -121,7 +121,14 @@ test("real assembly: a development close without acceptance items is allowed", a
 	await loop.execute("id", { action: "verify" }, undefined, undefined, ctx);
 	await loop.execute(
 		"id",
-		{ action: "complete_todo", id: 1, did: "改了状态存储的实现", evidence: "单元测试全部通过", unverified: "无", next: "跑完整验证和提交" },
+		{
+			action: "complete_todo",
+			id: 1,
+			did: "改了状态存储的实现",
+			evidence: "单元测试全部通过",
+			unverified: "无",
+			next: "跑完整验证和提交",
+		},
 		undefined,
 		undefined,
 		ctx,
@@ -248,7 +255,14 @@ test("real assembly: verify counts as the running step's work", async () => {
 	await loop.execute("id", { action: "verify" }, undefined, undefined, ctx);
 	const completed = await loop.execute(
 		"id",
-		{ action: "complete_todo", id: 1, did: "改了状态存储的实现", evidence: "单元测试全部通过", unverified: "无", next: "跑完整验证和提交" },
+		{
+			action: "complete_todo",
+			id: 1,
+			did: "改了状态存储的实现",
+			evidence: "单元测试全部通过",
+			unverified: "无",
+			next: "跑完整验证和提交",
+		},
 		undefined,
 		undefined,
 		ctx,

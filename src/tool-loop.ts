@@ -153,9 +153,7 @@ export function registerLoopTool(rt: Runtime) {
 			evidence: Type.Optional(
 				Type.String({ description: "what proves it — test output, a file read, a command result (complete_todo)" }),
 			),
-			unverified: Type.Optional(
-				Type.String({ description: "what is still unverified; write 无 when nothing is (complete_todo)" }),
-			),
+			unverified: Type.Optional(Type.String({ description: "what is still unverified; write 无 when nothing is (complete_todo)" })),
 			next: Type.Optional(Type.String({ description: "what comes next (complete_todo)" })),
 		}),
 

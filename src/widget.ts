@@ -42,7 +42,10 @@ export function composeWidgetLines(state: LoopState, theme: WidgetTheme, quickMo
 		const lastReport = [...steps].reverse().find((t) => t.report);
 		if (lastReport?.report) {
 			lines.push(
-				theme.fg("muted", `📝 #${lastReport.id} ${truncate(lastReport.report.did, 44)} · 证据:${truncate(lastReport.report.evidence, 26)}`),
+				theme.fg(
+					"muted",
+					`📝 #${lastReport.id} ${truncate(lastReport.report.did, 44)} · 证据:${truncate(lastReport.report.evidence, 26)}`,
+				),
 			);
 		}
 	}
