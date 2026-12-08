@@ -11,6 +11,7 @@ import {
 	type Goal,
 	type GoalKind,
 	type LoopState,
+	type StepReport,
 	type VerifyEvidence,
 	failureSignature,
 	isEvidenceFresh,
@@ -347,7 +348,37 @@ function acceptanceVerdictGate(state: LoopState, id: number, by: VerdictBy): Rul
 	return ok;
 }
 
-export function completeTodo(state: LoopState, id: number, by: VerdictBy = "model"): RuleResult {
+/**
+ * A completed step must say what happened: did, evidence, what is still
+ * unverified, and what comes next. Short fields are refused — «继续推进»
+ * is not a report, it is a placeholder.
+ */
+export function validateStepReport(report?: StepReport): RuleResult {
+	if (!report) {
+		return err("a completed step needs a report: did / evidence / unverified / next. Say what actually happened, not that it's done.");
+	}
+	const fields: [string, string][] = [
+		["did", report.did],
+		["evidence", report.evidence],
+		["unverified", report.unverified],
+		["next", report.next],
+	];
+	const thin = fields.find(([name, value]) => {
+		const v = (value ?? "").trim();
+		// "无" is a complete answer for unverified — the short-field rule is
+		// about placeholders, not about the honest empty case.
+		if (name === "unverified" && (v === "无" || v.toLowerCase() === "none" || v === "-")) return false;
+		return v.length < 6;
+	});
+	if (thin) {
+		return err(
+			`report field "${thin[0]}" is too thin — at least 6 characters of what actually happened. If nothing is unverified, write 无.`,
+		);
+	}
+	return ok;
+}
+
+export function completeTodo(state: LoopState, id: number, report?: StepReport, by: VerdictBy = "model"): RuleResult {
 	const gate = acceptanceVerdictGate(state, id, by);
 	if (!gate.ok) return gate;
 	// A start followed by nothing is a backfilled record, not a step that ran.
@@ -358,9 +389,17 @@ export function completeTodo(state: LoopState, id: number, by: VerdictBy = "mode
 			`step #${id} hasn't done anything since it was started — start_todo, do the work, then complete_todo. Don't backfill the start after the work is done.`,
 		);
 	}
+	// Development steps owe a report; acceptance steps take the user's verdict.
+	const isAcceptance = todo?.origin === "acceptance";
+	if (!isAcceptance) {
+		const check = validateStepReport(report);
+		if (!check.ok) return check;
+	}
 	const result = applyTodoMutation(state.todos, "complete", { id, now: new Date().toISOString() });
 	if (result.op.kind === "error") return err(result.op.message);
 	state.todos = result.todos;
+	const done = state.todos.find((t) => t.id === id);
+	if (done && report && !isAcceptance) done.report = report;
 	return ok;
 }
 

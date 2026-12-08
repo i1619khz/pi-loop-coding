@@ -92,3 +92,23 @@ test("/loop status spells out the acceptance goal and every item", () => {
 	assert.match(text, /验收目标 #\d+/);
 	assert.match(text, /没目标时改文件/);
 });
+
+test("widget shows the latest step report", () => {
+	const state = freshState();
+	store.createGoal(state, "开发", "r");
+	state.goal!.status = "active";
+	store.addTodos(state, [{ text: "干活" }]);
+	store.startTodo(state, 1);
+	store.registerAction(state);
+	store.completeTodo(state, 1, {
+		did: "改了 widget 显示",
+		evidence: "单元测试通过",
+		unverified: "无",
+		next: "跑完整验证和提交",
+	});
+	const lines = composeWidgetLines(state, fakeTheme, false);
+	assert.ok(
+		lines.some((l) => l.includes("📝") && l.includes("改了 widget 显示")),
+		`report line present, got: ${JSON.stringify(lines)}`,
+	);
+});

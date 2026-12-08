@@ -37,6 +37,14 @@ export function composeWidgetLines(state: LoopState, theme: WidgetTheme, quickMo
 			else if (t.status === "in_progress") lines.push(theme.fg("warning", `▶ ${text}`));
 			else lines.push(`${theme.fg("muted", "☐ ")}${text}`);
 		}
+		// The latest step report, one line: what the model says it did, visible
+		// without asking. The full report lives on the todo.
+		const lastReport = [...steps].reverse().find((t) => t.report);
+		if (lastReport?.report) {
+			lines.push(
+				theme.fg("muted", `📝 #${lastReport.id} ${truncate(lastReport.report.did, 44)} · 证据:${truncate(lastReport.report.evidence, 26)}`),
+			);
+		}
 	}
 
 	const acceptanceTodos = state.todos.filter((t) => t.origin === "acceptance");

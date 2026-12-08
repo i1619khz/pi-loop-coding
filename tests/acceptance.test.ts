@@ -65,7 +65,7 @@ test("acceptance steps: the model cannot close them, the user can", () => {
 	store.addAcceptanceItems(state, ["没目标时改文件 → 看到拒绝提示"]);
 	const id = state.todos[0].id;
 
-	const modelTry = store.completeTodo(state, id, "model");
+	const modelTry = store.completeTodo(state, id, undefined, "model");
 	assert.equal(modelTry.ok, false, "model refused");
 	assert.match(modelTry.ok ? "" : modelTry.error, /user's verdict/);
 
@@ -154,7 +154,7 @@ test("the model can reopen a failed step, never pass it", () => {
 	assert.ok(reopen.ok);
 	assert.equal(state.todos[0].status, "pending");
 	assert.equal(state.todos[0].voidReason, undefined);
-	const modelTry = store.completeTodo(state, id, "model");
+	const modelTry = store.completeTodo(state, id, undefined, "model");
 	assert.equal(modelTry.ok, false, "reopening is not passing");
 });
 
