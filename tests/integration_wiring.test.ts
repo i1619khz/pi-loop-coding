@@ -254,25 +254,8 @@ test("real assembly: verify counts as the running step's work", async () => {
 	assert.match(String(activated.content?.[0]?.text), /goal activated/);
 	await loop.execute("id", { action: "start_todo", id: 1 }, undefined, undefined, ctx);
 	await loop.execute("id", { action: "verify" }, undefined, undefined, ctx);
-	const completed = await loop.execute(
-		"id",
-		{
-			action: "complete_todo",
-			id: 1,
-			did: "改了状态存储的实现",
-			evidence: "单元测试全部通过",
-			unverified: "无",
-			next: "跑完整验证和提交",
-			drift: "还在目标上,没有跑偏",
-		},
-		undefined,
-		undefined,
-		ctx,
-	);
+	const completed = await loop.execute("id", { action: "complete_todo", id: 1 }, undefined, undefined, ctx);
 	assert.match(String(completed.content?.[0]?.text), /step #1 completed/, "verify counted as the step's work");
-	// The report rides in the transcript, not only in the widget.
-	assert.match(String(completed.content?.[0]?.text), /did: 改了状态存储的实现/);
-	assert.match(String(completed.content?.[0]?.text), /evidence: 单元测试全部通过/);
-	assert.match(String(completed.content?.[0]?.text), /unverified: 无/);
-	assert.match(String(completed.content?.[0]?.text), /next: 跑完整验证和提交/);
+	// Completion needs no report: the todo is the record.
+	assert.ok(!String(completed.content?.[0]?.text).includes("did:"), "no report fields in the result");
 });

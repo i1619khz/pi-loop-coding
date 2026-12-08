@@ -81,15 +81,6 @@ export type TodoStatus = "pending" | "in_progress" | "completed" | "voided";
 /** Where a todo came from: a development step or a user acceptance item. */
 export type TodoOrigin = "development" | "acceptance";
 
-/** What a completed development step owes: facts, not reassurance. */
-export interface StepReport {
-	did: string;
-	evidence: string;
-	unverified: string;
-	next: string;
-	/** Against the goal: still on it, or drifting? A step that can't say is a step to stop. */
-	drift: string;
-}
 
 export interface Todo {
 	id: number;
@@ -110,8 +101,6 @@ export interface Todo {
 	createdAt: string;
 	/** actionSeq when this step was started — a backfilled start can't complete. */
 	startedActionSeq?: number;
-	/** Filled by complete_todo — what the step actually did. */
-	report?: StepReport;
 	completedAt?: string;
 }
 

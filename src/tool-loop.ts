@@ -149,15 +149,6 @@ export function registerLoopTool(rt: Runtime) {
 			),
 			rework: Type.Optional(Type.Boolean({ description: "whether these are rework additions (add_todos)" })),
 			id: Type.Optional(Type.Number({ description: "todo id (start/complete/void)" })),
-			did: Type.Optional(Type.String({ description: "what the step actually did (complete_todo)" })),
-			evidence: Type.Optional(
-				Type.String({ description: "what proves it — test output, a file read, a command result (complete_todo)" }),
-			),
-			unverified: Type.Optional(Type.String({ description: "what is still unverified; write 无 when nothing is (complete_todo)" })),
-			next: Type.Optional(Type.String({ description: "what comes next (complete_todo)" })),
-			drift: Type.Optional(
-				Type.String({ description: "against the goal: still on it, or drifting? Say so in your own words (complete_todo)" }),
-			),
 		}),
 
 		async execute(_toolCallId, params, signal, _onUpdate, ctx) {
@@ -320,30 +311,16 @@ export function registerLoopTool(rt: Runtime) {
 					return done(`▶ step #${params.id} in progress.`);
 				}
 				case "complete_todo": {
-					const report =
-						params.did || params.evidence || params.unverified || params.next || params.drift
-							? {
-									did: params.did ?? "",
-									evidence: params.evidence ?? "",
-									unverified: params.unverified ?? "",
-									next: params.next ?? "",
-									drift: params.drift ?? "",
-								}
-							: undefined;
-					const r = completeTodo(state, params.id ?? -1, report, "model");
+					const r = completeTodo(state, params.id ?? -1, "model");
 					if (!r.ok) return fail(r.error);
 					// Branch mode: a step is a commit unit. We remind — never commit
 					// for the user; the message is theirs to write.
 					const st = await gitStatus(rt.gitExec, ctx.cwd);
 					const decision = branchModeCommitHint(state, st.dirty);
 					const hint = decision ? `\n💡 ${decision}` : "";
-					// The report belongs in the transcript, not only in the widget:
-					// the user reads the conversation, and a step that says nothing is
-					// exactly the silence this report exists to break.
-					const reportText = report
-						? `\ndid: ${report.did}\nevidence: ${report.evidence}\nunverified: ${report.unverified}\nnext: ${report.next}\ndrift: ${report.drift}`
-						: "";
-					return done(`✅ step #${params.id} completed.${reportText}${hint}`);
+					// No report here: the todo already says what the step was for.
+					// Completion is the record.
+					return done(`✅ step #${params.id} completed.${hint}`);
 				}
 				case "void_todo": {
 					if (!params.why) return fail("voiding a step requires a reason (why).");

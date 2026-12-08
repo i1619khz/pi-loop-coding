@@ -67,19 +67,10 @@ export function truncate(s: string, max: number): string {
 	return s.length <= max ? s : `${s.slice(0, max - 1)}…`;
 }
 
-/** Field labels the screen shows — the tool speaks English, the user doesn't. */
-const REPORT_LABELS: Record<string, string> = {
-	did: "做了什么",
-	evidence: "证据",
-	unverified: "还没验",
-	next: "下一步",
-	drift: "跑偏自查",
-};
-
 /**
  * Reformat a loop tool result for the screen. Only complete_todo is
- * rewritten — other actions keep their text; the point is that a step's
- * report reads as a work log, not as a field dump.
+ * rewritten — other actions keep their text. There is no report to lay
+ * out: the todo is the record, this just translates the frame.
  */
 export function formatLoopResult(action: string, text: string, theme: { fg: (c: string, s: string) => string }): string | undefined {
 	if (action !== "complete_todo") return undefined;
@@ -88,12 +79,6 @@ export function formatLoopResult(action: string, text: string, theme: { fg: (c: 
 		const step = line.match(/^✅ step #(\d+) completed\.$/);
 		if (step) {
 			out.push(`✅ 完成步骤 #${step[1]}`);
-			continue;
-		}
-		const field = line.match(/^(did|evidence|unverified|next|drift): (.*)$/);
-		if (field) {
-			const label = REPORT_LABELS[field[1]] ?? field[1];
-			out.push(`  ${theme.fg("muted", label)}  ${field[2]}`);
 			continue;
 		}
 		if (line.startsWith("💡 branch mode:")) {

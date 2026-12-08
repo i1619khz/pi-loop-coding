@@ -8,15 +8,6 @@ function freshState(): LoopState {
 	return { ...EMPTY_STATE, todos: [], evidence: [] };
 }
 
-/** A passing step report — the fields complete_todo demands. */
-const REPORT = {
-	did: "改了状态存储的实现",
-	evidence: "单元测试全部通过",
-	unverified: "无",
-	next: "跑完整验证和提交",
-	drift: "还在目标上,没有跑偏",
-};
-
 /** Set an active goal directly — these tests exercise store policy, not the activation gate. */
 function activeGoalWith(state: LoopState, criteria: Criterion[], kind: "development" | "acceptance" = "development"): void {
 	store.createGoal(state, "t", "r", kind);
@@ -80,7 +71,7 @@ test("a goal with only human criteria can close — no machine evidence required
 	store.addTodos(state, [{ text: "干活" }]);
 	store.startTodo(state, 1);
 	store.registerAction(state);
-	store.completeTodo(state, 1, REPORT);
+	store.completeTodo(state, 1);
 	const report = store.reconcileGoal(state, { humanConfirmed: [1, 2, 3] });
 	assert.equal(report.canClose, true, `expected closeable, blockers: ${JSON.stringify(report.blockers)}`);
 });
@@ -96,7 +87,7 @@ test("a goal with only review criteria can close once the review passes", () => 
 	store.addTodos(state, [{ text: "干活" }]);
 	store.startTodo(state, 1);
 	store.registerAction(state);
-	store.completeTodo(state, 1, REPORT);
+	store.completeTodo(state, 1);
 	state.review = {
 		goalId: 1,
 		mutationSeq: state.mutationSeq,
@@ -128,7 +119,7 @@ test("machine criteria still demand fresh evidence — the fix didn't loosen the
 	);
 	store.addTodos(state, [{ text: "干活" }]);
 	store.startTodo(state, 1);
-	store.completeTodo(state, 1, REPORT);
+	store.completeTodo(state, 1);
 	const report = store.reconcileGoal(state, { humanConfirmed: [] });
 	assert.equal(report.canClose, false);
 	assert.ok(
@@ -299,7 +290,7 @@ test("blocked todo cannot start — the dependency graph bites", () => {
 	// after completing #1, #2 may start
 	store.startTodo(state, 1);
 	store.registerAction(state);
-	store.completeTodo(state, 1, REPORT);
+	store.completeTodo(state, 1);
 	const r2 = store.startTodo(state, 2);
 	assert.equal(r2.ok, true);
 });
@@ -443,7 +434,7 @@ test("a backfilled start cannot complete — the step must do something", () => 
 	]);
 	store.addTodos(state, [{ text: "干活" }]);
 	store.startTodo(state, 1);
-	const r = store.completeTodo(state, 1, REPORT);
+	const r = store.completeTodo(state, 1);
 	assert.equal(r.ok, false);
 	assert.match(r.ok ? "" : r.error, /hasn't done anything/);
 });
@@ -458,7 +449,7 @@ test("a step that did work completes", () => {
 	store.addTodos(state, [{ text: "干活" }]);
 	store.startTodo(state, 1);
 	store.registerAction(state);
-	const r = store.completeTodo(state, 1, REPORT);
+	const r = store.completeTodo(state, 1);
 	assert.ok(r.ok);
 	assert.equal(state.todos[0].status, "completed");
 });
@@ -472,58 +463,21 @@ test("old todos without a start marker still complete", () => {
 	]);
 	store.addTodos(state, [{ text: "干活" }]);
 	state.todos[0].status = "in_progress";
-	const r = store.completeTodo(state, 1, REPORT);
+	const r = store.completeTodo(state, 1);
 	assert.ok(r.ok, "old data predates the marker — don't lock it out");
 });
 
-test("a completed step needs a report — no report, no completion", () => {
+test("completion needs no report — the todo is the record", () => {
 	const state = freshState();
 	activeGoalWith(state, [
 		{ n: 1, kind: "machine", text: "a" },
 		{ n: 2, kind: "machine", text: "b" },
 		{ n: 3, kind: "machine", text: "c" },
 	]);
-	store.addTodos(state, [{ text: "干活" }]);
+	store.addTodos(state, [{ text: "吃鱼" }]);
 	store.startTodo(state, 1);
 	store.registerAction(state);
 	const r = store.completeTodo(state, 1);
-	assert.equal(r.ok, false);
-	assert.match(r.ok ? "" : r.error, /needs a report/);
-});
-
-test("thin report fields are refused", () => {
-	const check = store.validateStepReport({
-		did: "做了",
-		evidence: "测试通过",
-		unverified: "无",
-		next: "继续干活",
-		drift: "在目标上",
-	});
-	assert.equal(check.ok, false);
-	assert.match(check.ok ? "" : check.error, /too thin/);
-});
-
-test("a report without a drift check is refused", () => {
-	const check = store.validateStepReport({ ...REPORT, drift: "" });
-	assert.equal(check.ok, false);
-	assert.match(check.ok ? "" : check.error, /drift/);
-});
-
-test("unverified 无 is a complete answer", () => {
-	const check = store.validateStepReport(REPORT);
-	assert.ok(check.ok, check.ok ? "" : check.error);
-});
-
-test("a completed step keeps its report", () => {
-	const state = freshState();
-	activeGoalWith(state, [
-		{ n: 1, kind: "machine", text: "a" },
-		{ n: 2, kind: "machine", text: "b" },
-		{ n: 3, kind: "machine", text: "c" },
-	]);
-	store.addTodos(state, [{ text: "干活" }]);
-	store.startTodo(state, 1);
-	store.registerAction(state);
-	store.completeTodo(state, 1, REPORT);
-	assert.deepEqual(state.todos[0].report, REPORT);
+	assert.ok(r.ok, r.ok ? "" : r.error);
+	assert.equal(state.todos[0].status, "completed");
 });

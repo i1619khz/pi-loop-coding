@@ -108,20 +108,14 @@ test("widget has no F5 hint — the shortcut speaks for itself", () => {
 	assert.ok(!lines.some((l) => l.includes("F5")), `no F5 hint, got: ${JSON.stringify(lines)}`);
 });
 
-test("widget no longer shows the step report — the transcript does", () => {
+test("widget shows only the step list — no report lines", () => {
 	const state = freshState();
 	store.createGoal(state, "开发", "r");
 	state.goal!.status = "active";
 	store.addTodos(state, [{ text: "干活" }]);
 	store.startTodo(state, 1);
 	store.registerAction(state);
-	store.completeTodo(state, 1, {
-		did: "改了 widget 显示",
-		evidence: "单元测试通过",
-		unverified: "无",
-		next: "跑完整验证和提交",
-		drift: "还在目标上",
-	});
+	store.completeTodo(state, 1);
 	const lines = composeWidgetLines(state, fakeTheme, false);
 	assert.ok(!lines.some((l) => l.includes("📝")), `no report line in the widget, got: ${JSON.stringify(lines)}`);
 });
