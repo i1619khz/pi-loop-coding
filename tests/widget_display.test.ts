@@ -102,13 +102,10 @@ test("/loop status spells out the acceptance goal and every item", () => {
 	assert.match(text, /没目标时改文件/);
 });
 
-test("widget shows the F5 hint", () => {
+test("widget has no F5 hint — the shortcut speaks for itself", () => {
 	const state = freshState();
 	const lines = composeWidgetLines(state, fakeTheme, false);
-	assert.ok(
-		lines.some((l) => l.includes("F5")),
-		`F5 hint present, got: ${JSON.stringify(lines)}`,
-	);
+	assert.ok(!lines.some((l) => l.includes("F5")), `no F5 hint, got: ${JSON.stringify(lines)}`);
 });
 
 test("widget no longer shows the step report — the transcript does", () => {

@@ -64,8 +64,6 @@ export function composeWidgetLines(state: LoopState, theme: WidgetTheme, quickMo
 	}
 
 	if (quickMode) right.push(theme.fg("warning", "⚡ quick 模式开着"));
-	// The shortcut is only useful if it can be found.
-	right.push(theme.fg("muted", "⌨️ F5 继续 · /loop 看状态"));
 
 	// Wide terminal: two columns — the model's ledger left, the user's inbox
 	// right. Narrow: one column, everything clipped to the terminal width.
