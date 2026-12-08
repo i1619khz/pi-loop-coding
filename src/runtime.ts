@@ -33,6 +33,8 @@ export interface Runtime {
 	 * goal. The user turns it on AND off; the model never touches it. Visible
 	 * in the widget while on, because an invisible exemption is a hole. */
 	quickMode: boolean;
+	/** actionSeq when the assistant last said something — the periodic report gate. */
+	lastReportSeq: number;
 	/** Widget updater — wired by index.ts after widget.ts loads. */
 	updateWidget(ctx: ExtensionContext): void;
 }
@@ -47,6 +49,7 @@ export function createRuntime(pi: ExtensionAPI): Runtime {
 		jargonNudges: initialSettleNudge(),
 		pendingVerbatimBlock: undefined,
 		quickMode: false,
+		lastReportSeq: 0,
 		gitExec: async (cmd, args, cwd) => {
 			const r = await pi.exec(cmd, args, { cwd, timeout: 30_000 });
 			return { code: r.code, stdout: r.stdout, stderr: r.stderr };
