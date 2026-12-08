@@ -213,6 +213,27 @@ test("a legacy failed item blocks closing the new acceptance goal", () => {
 	assert.match(r.ok ? "" : r.error, /failed step/);
 });
 
+test("the last pass closes the acceptance goal", () => {
+	const state = freshState();
+	store.ensureAcceptanceGoal(state);
+	store.addAcceptanceItems(state, ["a → b", "c → d"]);
+	const [a, b] = state.todos;
+	store.applyUserVerdict(state, a.id, "pass");
+	assert.equal(state.acceptance?.status, "active", "still one open item");
+	store.applyUserVerdict(state, b.id, "pass");
+	assert.equal(state.acceptance?.status, "completed", "empty inbox closes itself");
+});
+
+test("a failed item keeps the acceptance goal open", () => {
+	const state = freshState();
+	store.ensureAcceptanceGoal(state);
+	store.addAcceptanceItems(state, ["a → b", "c → d"]);
+	const [a, b] = state.todos;
+	store.applyUserVerdict(state, a.id, "pass");
+	store.applyUserVerdict(state, b.id, "fail", "没看到");
+	assert.equal(state.acceptance?.status, "active", "a failure is an open problem");
+});
+
 test("parse /loop pass and fail commands", () => {
 	assert.deepEqual(store.parseUserVerdictCommand("pass 3"), { kind: "pass", ids: [3] });
 	assert.deepEqual(store.parseUserVerdictCommand("pass #3"), { kind: "pass", ids: [3] }, "the widget prints #, accept it");

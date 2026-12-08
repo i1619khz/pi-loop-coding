@@ -76,6 +76,8 @@ export function composeWidgetLines(state: LoopState, theme: WidgetTheme, quickMo
 	}
 
 	if (quickMode) lines.push(theme.fg("warning", "⚡ quick 模式开着:写操作不需要 goal"));
+	// The shortcut is only useful if it can be found.
+	lines.push(theme.fg("muted", "⌨️ F5 继续被打断的输出 · /loop 看状态"));
 	return lines;
 }
 

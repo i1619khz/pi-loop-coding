@@ -416,6 +416,20 @@ export function voidTodo(state: LoopState, id: number, reason: string, by: Verdi
  * The user's verdict on an acceptance step. Pass closes it, fail voids it
  * with a reason — a failure without a reason is a dead end for the model.
  */
+/**
+ * Close the acceptance goal once every item passed — an empty inbox
+ * shouldn't need a command. A failed item keeps it open: that is still
+ * the user's problem, not a completed record.
+ */
+export function autoCloseAcceptanceIfDone(state: LoopState): boolean {
+	const goal = state.acceptance;
+	if (!goal || goal.status !== "active") return false;
+	const items = state.todos.filter((t) => t.goalId === goal.id);
+	if (items.length === 0) return false;
+	if (!items.every((t) => t.status === "completed")) return false;
+	return closeAcceptanceGoal(state).ok;
+}
+
 export function applyUserVerdict(state: LoopState, id: number, verdict: "pass" | "fail", reason?: string): RuleResult {
 	// Find by origin, not by the current goal: a failed item from a closed
 	// acceptance goal is still the user's to judge, and must not be lost.
@@ -427,6 +441,7 @@ export function applyUserVerdict(state: LoopState, id: number, verdict: "pass" |
 		todo.status = "completed";
 		todo.completedAt = new Date().toISOString();
 		todo.voidReason = undefined;
+		autoCloseAcceptanceIfDone(state);
 		return ok;
 	}
 	if (!reason?.trim()) return err("a failed acceptance step needs a reason — say what went wrong, the model fixes from that.");

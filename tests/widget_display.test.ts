@@ -39,15 +39,12 @@ test("widget shows the acceptance goal and the open items", () => {
 	);
 });
 
-test("widget stops listing an item once it has a verdict", () => {
+test("widget stops listing an item once it has a verdict — the empty inbox closes itself", () => {
 	const state = stateWithAcceptance();
 	const id = state.todos[0].id;
 	store.applyUserVerdict(state, id, "pass");
+	assert.equal(state.acceptance?.status, "completed", "the last verdict closes the goal");
 	const lines = composeWidgetLines(state, fakeTheme, false);
-	assert.ok(
-		lines.some((l) => l.includes("1/1")),
-		"progress counts the pass",
-	);
 	assert.ok(!lines.some((l) => l.includes("☐ #")), `no open-item line left, got: ${JSON.stringify(lines)}`);
 });
 
@@ -91,6 +88,15 @@ test("/loop status spells out the acceptance goal and every item", () => {
 	const text = composeLoopStatusText(state);
 	assert.match(text, /验收目标 #\d+/);
 	assert.match(text, /没目标时改文件/);
+});
+
+test("widget shows the F5 hint", () => {
+	const state = freshState();
+	const lines = composeWidgetLines(state, fakeTheme, false);
+	assert.ok(
+		lines.some((l) => l.includes("F5")),
+		`F5 hint present, got: ${JSON.stringify(lines)}`,
+	);
 });
 
 test("widget shows the latest step report", () => {
