@@ -4,6 +4,7 @@
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { visibleWidth } from "@earendil-works/pi-tui";
 import * as store from "../src/state/store.ts";
 import { composeLoopStatusText, composeStatusText, composeWidgetLines } from "../src/widget.ts";
 import { EMPTY_STATE, type LoopState } from "../src/state/types.ts";
@@ -15,6 +16,17 @@ const fakeTheme = {
 
 function freshState(): LoopState {
 	return { ...EMPTY_STATE, todos: [], evidence: [] };
+}
+
+/** A state with both ledgers open — the two-column layout needs both. */
+function stateWithBoth(): LoopState {
+	const state = freshState();
+	store.createGoal(state, "开发", "r");
+	state.goal!.status = "active";
+	store.addTodos(state, [{ text: "干活" }]);
+	store.ensureAcceptanceGoal(state);
+	store.addAcceptanceItems(state, ["没目标时改文件 → 看到拒绝提示"]);
+	return state;
 }
 
 function stateWithAcceptance(): LoopState {
@@ -117,4 +129,28 @@ test("widget shows the latest step report", () => {
 		lines.some((l) => l.includes("📝") && l.includes("改了 widget 显示")),
 		`report line present, got: ${JSON.stringify(lines)}`,
 	);
+});
+
+test("wide terminal renders two columns", () => {
+	const state = stateWithBoth();
+	const lines = composeWidgetLines(state, fakeTheme, false, 160);
+	assert.ok(
+		lines.some((l) => l.includes("🎯") && l.includes("🧪")),
+		`goal and acceptance on one row, got: ${JSON.stringify(lines)}`,
+	);
+});
+
+test("narrow terminal falls back to one column", () => {
+	const state = stateWithBoth();
+	const lines = composeWidgetLines(state, fakeTheme, false, 60);
+	assert.ok(!lines.some((l) => l.includes("🎯") && l.includes("🧪")), "no two-column row");
+});
+
+test("every line fits the width — Chinese doesn't overflow", () => {
+	const state = stateWithBoth();
+	for (const width of [60, 120, 160]) {
+		for (const line of composeWidgetLines(state, fakeTheme, false, width)) {
+			assert.ok(visibleWidth(line) <= width, `line wider than ${width}: ${visibleWidth(line)} "${line}"`);
+		}
+	}
 });

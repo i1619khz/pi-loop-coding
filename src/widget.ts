@@ -7,6 +7,7 @@
  */
 
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { truncateToWidth } from "@earendil-works/pi-tui";
 import type { Runtime } from "./runtime.ts";
 import type { LoopState } from "./state/types.ts";
 
@@ -15,38 +16,29 @@ export interface WidgetTheme {
 	strikethrough(text: string): string;
 }
 
-function truncate(text: string, max: number): string {
-	return text.length <= max ? text : `${text.slice(0, max - 1)}…`;
-}
-
 /**
  * What the widget shows, as plain lines. The acceptance section lists the
  * items still waiting for a verdict — that is the user's own to-do list, so
  * it must be visible without asking the model.
  */
-export function composeWidgetLines(state: LoopState, theme: WidgetTheme, quickMode: boolean): string[] {
-	const lines: string[] = [];
+export function composeWidgetLines(state: LoopState, theme: WidgetTheme, quickMode: boolean, width = 120): string[] {
+	const left: string[] = [];
+	const right: string[] = [];
 
 	const goal = state.goal;
 	if (goal && (goal.status === "active" || goal.status === "draft")) {
-		lines.push(theme.fg("accent", `🎯 goal: ${goal.title}`) + theme.fg("muted", ` [${goal.status}]`));
+		left.push(theme.fg("accent", `🎯 ${goal.title}`) + theme.fg("muted", ` [${goal.status}]`));
 		const steps = state.todos.filter((t) => t.goalId === goal.id && t.status !== "voided");
 		for (const t of steps) {
-			const text = truncate(t.text, 60);
-			if (t.status === "completed") lines.push(theme.fg("success", "✅ ") + theme.fg("muted", theme.strikethrough(text)));
-			else if (t.status === "in_progress") lines.push(theme.fg("warning", `▶ ${text}`));
-			else lines.push(`${theme.fg("muted", "☐ ")}${text}`);
+			if (t.status === "completed") left.push(theme.fg("success", "✅ ") + theme.fg("muted", theme.strikethrough(t.text)));
+			else if (t.status === "in_progress") left.push(theme.fg("warning", `▶ ${t.text}`));
+			else left.push(`${theme.fg("muted", "☐ ")}${t.text}`);
 		}
 		// The latest step report, one line: what the model says it did, visible
 		// without asking. The full report lives on the todo.
 		const lastReport = [...steps].reverse().find((t) => t.report);
 		if (lastReport?.report) {
-			lines.push(
-				theme.fg(
-					"muted",
-					`📝 #${lastReport.id} ${truncate(lastReport.report.did, 44)} · 证据:${truncate(lastReport.report.evidence, 26)}`,
-				),
-			);
+			left.push(theme.fg("muted", `📝 #${lastReport.id} ${lastReport.report.did} · 证据:${lastReport.report.evidence}`));
 		}
 	}
 
@@ -56,29 +48,44 @@ export function composeWidgetLines(state: LoopState, theme: WidgetTheme, quickMo
 	if (acc && acc.status === "active") {
 		const items = acceptanceTodos.filter((t) => t.goalId === acc.id);
 		const done = items.filter((t) => t.status === "completed").length;
-		lines.push(theme.fg("accent", `🧪 验收 ${done}/${items.length}${failedAll.length ? ` · 打回 ${failedAll.length}` : ""}`));
+		right.push(theme.fg("accent", `🧪 验收 ${done}/${items.length}${failedAll.length ? ` · 打回 ${failedAll.length}` : ""}`));
 	} else if (failedAll.length > 0) {
-		lines.push(theme.fg("accent", `🧪 打回 ${failedAll.length} 条未处理`));
+		right.push(theme.fg("accent", `🧪 打回 ${failedAll.length} 条未处理`));
 	}
 	if (failedAll.length > 0) {
 		// Failed items stay on screen with their reason, even from a closed
 		// acceptance goal: they are open problems, not a closed record.
 		for (const t of failedAll.slice(0, 4)) {
-			lines.push(theme.fg("warning", `❌ #${t.id} ${truncate(t.text, 44)} —— ${truncate(t.voidReason ?? "", 24)}`));
+			right.push(theme.fg("warning", `❌ #${t.id} ${t.text} —— ${t.voidReason ?? ""}`));
 		}
-		if (failedAll.length > 4) lines.push(theme.fg("muted", `…还有 ${failedAll.length - 4} 条打回,敲 /loop 看全部`));
+		if (failedAll.length > 4) right.push(theme.fg("muted", `…还有 ${failedAll.length - 4} 条打回,敲 /loop 看全部`));
 	}
 	if (acc && acc.status === "active") {
 		const open = acceptanceTodos.filter((t) => t.goalId === acc.id && (t.status === "pending" || t.status === "in_progress"));
 		const shown = open.slice(0, 6);
-		for (const t of shown) lines.push(`${theme.fg("muted", "☐ ")}#${t.id} ${truncate(t.text, 56)}`);
-		if (open.length > shown.length) lines.push(theme.fg("muted", `…还有 ${open.length - shown.length} 条,敲 /loop 看全部`));
+		for (const t of shown) right.push(`${theme.fg("muted", "☐ ")}#${t.id} ${t.text}`);
+		if (open.length > shown.length) right.push(theme.fg("muted", `…还有 ${open.length - shown.length} 条,敲 /loop 看全部`));
 	}
 
-	if (quickMode) lines.push(theme.fg("warning", "⚡ quick 模式开着:写操作不需要 goal"));
+	if (quickMode) right.push(theme.fg("warning", "⚡ quick 模式开着"));
 	// The shortcut is only useful if it can be found.
-	lines.push(theme.fg("muted", "⌨️ F5 继续被打断的输出 · /loop 看状态"));
-	return lines;
+	right.push(theme.fg("muted", "⌨️ F5 继续 · /loop 看状态"));
+
+	// Wide terminal: two columns — the model's ledger left, the user's inbox
+	// right. Narrow: one column, everything clipped to the terminal width.
+	if (width >= 100 && left.length > 0 && right.length > 0) {
+		const leftWidth = Math.floor(width * 0.48);
+		const rightWidth = Math.max(20, width - leftWidth - 2);
+		const rows = Math.max(left.length, right.length);
+		const out: string[] = [];
+		for (let i = 0; i < rows; i++) {
+			const l = truncateToWidth(left[i] ?? "", leftWidth, "…", true);
+			const r = truncateToWidth(right[i] ?? "", rightWidth);
+			out.push(`${l}  ${r}`);
+		}
+		return out;
+	}
+	return [...left, ...right].map((line) => truncateToWidth(line, width));
 }
 
 /** Status-bar summary — one counter per ledger. */
@@ -141,8 +148,24 @@ export function composeLoopStatusText(state: LoopState): string {
 
 export function updateWidget(rt: Runtime, ctx: ExtensionContext) {
 	if (!ctx.hasUI) return;
-	const theme = ctx.ui.theme;
-	const lines = composeWidgetLines(rt.state, theme as unknown as WidgetTheme, rt.quickMode);
-	ctx.ui.setWidget("loop-coding", lines.length ? lines : undefined);
+	// A component, not a string array: only render(width) knows the terminal
+	// width, and the two-column layout depends on it. The cache dies with the
+	// component — every state change calls updateWidget again.
+	ctx.ui.setWidget("loop-coding", (_tui, theme) => {
+		let cachedWidth: number | undefined;
+		let cachedLines: string[] | undefined;
+		return {
+			render(width: number): string[] {
+				if (cachedLines && cachedWidth === width) return cachedLines;
+				cachedWidth = width;
+				cachedLines = composeWidgetLines(rt.state, theme as unknown as WidgetTheme, rt.quickMode, width);
+				return cachedLines;
+			},
+			invalidate() {
+				cachedWidth = undefined;
+				cachedLines = undefined;
+			},
+		};
+	});
 	ctx.ui.setStatus("loop-coding", composeStatusText(rt.state));
 }
