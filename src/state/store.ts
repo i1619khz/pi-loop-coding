@@ -505,10 +505,7 @@ export function resolveVerdictTargets(state: LoopState, ids: number[] | "all"): 
 		// item can be re-judged as passed, or dropped when the requirement
 		// disappeared.
 		return state.todos
-			.filter(
-				(t) =>
-					t.origin === "acceptance" && (t.status === "pending" || t.status === "in_progress" || t.status === "voided"),
-			)
+			.filter((t) => t.origin === "acceptance" && (t.status === "pending" || t.status === "in_progress" || t.status === "voided"))
 			.map((t) => t.id);
 	}
 	return ids;
