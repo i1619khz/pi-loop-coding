@@ -24,7 +24,7 @@ function boot(): {
 	const tools: RegisteredTool[] = [];
 	const commands: string[] = [];
 	const shortcuts = new Map<string, { description?: string; handler: ShortcutHandler }>();
-	const sentMessages: string[] = [];
+	const sentMessages: { customType: string; content: string; display: boolean }[] = [];
 	const fakePi = {
 		registerTool: (t: RegisteredTool) => tools.push(t),
 		registerToolRenderer: () => {},
