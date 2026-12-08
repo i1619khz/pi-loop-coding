@@ -481,3 +481,23 @@ test("completion needs no report — the todo is the record", () => {
 	assert.ok(r.ok, r.ok ? "" : r.error);
 	assert.equal(state.todos[0].status, "completed");
 });
+
+test("bare text criteria get an ordinal and the machine kind", () => {
+	const normalized = store.normalizeCriteria(["类型检查通过", "测试全过", "lint 干净"]);
+	assert.deepEqual(normalized, [
+		{ n: 1, kind: "machine", text: "类型检查通过" },
+		{ n: 2, kind: "machine", text: "测试全过" },
+		{ n: 3, kind: "machine", text: "lint 干净" },
+	]);
+});
+
+test("object criteria keep their kind and get renumbered", () => {
+	const normalized = store.normalizeCriteria([
+		"类型检查通过",
+		{ n: 9, kind: "review", text: "代码质量过关" },
+		{ n: 2, kind: "machine", text: "测试全过", proof: "fail 0" },
+	]);
+	assert.equal(normalized[1].kind, "review", "review kind preserved");
+	assert.equal(normalized[1].n, 2, "ordinal renumbered");
+	assert.equal(normalized[2].proof, "fail 0", "proof preserved");
+});

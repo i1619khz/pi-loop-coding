@@ -17,6 +17,7 @@ import {
 	completeTodo,
 	createGoal,
 	handOffAcceptance,
+	normalizeCriteria,
 	reconcileGoal,
 	resetAcceptanceItem,
 	recordReview,
@@ -28,6 +29,7 @@ import {
 	voidTodo,
 	branchModeCommitHint,
 	validateActivation,
+	type CriterionInput,
 } from "./state/store.ts";
 import type { Criterion } from "./state/types.ts";
 import { projectToFile } from "./persist/projection.ts";
@@ -96,8 +98,9 @@ export function registerLoopTool(rt: Runtime) {
 				}),
 			),
 			criteria: Type.Optional(
-				Type.Array(CriterionSchema, {
-					description: "3-7 acceptance criteria, each with a kind label (activate_goal/amend_criteria)",
+				Type.Array(Type.Union([Type.String(), CriterionSchema]), {
+					description:
+						"3-7 acceptance criteria. Bare text is enough — the plugin fills the ordinal and marks it machine; pass an object only for a review criterion (activate_goal/amend_criteria)",
 				}),
 			),
 			acceptance: Type.Optional(
@@ -205,7 +208,7 @@ export function registerLoopTool(rt: Runtime) {
 					// Check everything BEFORE any side effect. A refused activation
 					// used to leave a branch behind and a goal already frozen into
 					// active — no longer activatable, no steps attached.
-					const criteria = (params.criteria ?? []) as Criterion[];
+					const criteria = normalizeCriteria((params.criteria ?? []) as CriterionInput[]);
 					const precheck = validateActivation(state, criteria, params.verifyCommand);
 					if (!precheck.ok) return fail(precheck.error);
 					const critLint = scanJargonFields(criteria.map((c) => [`criterion ${c.n}`, c.text] as [string, string]));

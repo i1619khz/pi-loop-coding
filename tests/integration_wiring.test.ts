@@ -190,6 +190,31 @@ test("real assembly: standalone loop commands are registered", () => {
 	assert.ok(!commands.includes("loop-judge"), "judge is gone — pass and fail take its job");
 });
 
+test("real assembly: bare text criteria activate a goal", async () => {
+	const { tools } = boot();
+	const loop = tools.find((t) => t.name === "loop");
+	assert.ok(loop, "loop tool registered");
+	const ctx = { cwd: process.cwd(), hasUI: false };
+	await loop.execute("id", { action: "create_goal", title: "t", requirement: "r" }, undefined, undefined, ctx);
+	const activated = await loop.execute(
+		"id",
+		{
+			action: "activate_goal",
+			criteria: ["类型检查通过", "测试全过", "lint 干净"],
+			verifyCommand: ["node", "x"],
+			todos: ["干活"],
+			branchMode: false,
+		},
+		undefined,
+		undefined,
+		ctx,
+	);
+	assert.match(String(activated.content?.[0]?.text), /goal activated/);
+	const status = await loop.execute("id", { action: "get_status" }, undefined, undefined, ctx);
+	const text = String(status.content?.[0]?.text);
+	assert.match(text, /1\. \[machine\] 类型检查通过/, `ordinal and kind filled in, got: ${text}`);
+});
+
 test("real assembly: F5 continues when idle", () => {
 	const { shortcuts, sentMessages } = boot();
 	const f5 = shortcuts.get("f5");

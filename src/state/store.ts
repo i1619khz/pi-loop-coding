@@ -135,6 +135,18 @@ export function handOffAcceptance(state: LoopState, items: string[]): RuleResult
  * - machine criteria need a verify command resolved.
  */
 /**
+ * Criteria may arrive as bare text: the plugin fills the ordinal and the
+ * kind. The model writes the requirement, not the bookkeeping.
+ */
+export type CriterionInput = string | Criterion;
+
+export function normalizeCriteria(input: CriterionInput[]): Criterion[] {
+	return input.map((c, i) =>
+		typeof c === "string" ? { n: i + 1, kind: "machine", text: c } : { ...c, n: i + 1 },
+	);
+}
+
+/**
  * Everything activation can refuse, checked before anything is changed.
  * The tool layer runs this FIRST so a refused activation leaves no branch
  * behind and no goal frozen into a state it can't be activated from.
