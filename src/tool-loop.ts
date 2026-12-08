@@ -170,7 +170,7 @@ export function registerLoopTool(rt: Runtime) {
 			switch (params.action) {
 				case "create_goal": {
 					if (!params.title || !params.requirement)
-						return fail("create_goal needs title and requirement (the restated requirement).");
+						return fail("create_goal 需要 title 和 requirement（复述的需求）。");
 					const goalLint = scanJargonFields([
 						["title", params.title],
 						["requirement", params.requirement],
@@ -183,7 +183,7 @@ export function registerLoopTool(rt: Runtime) {
 						// The acceptance goal is born with its trial list: a goal whose
 						// steps are verdicts is empty without them.
 						if (!params.todos?.length) {
-							return fail("an acceptance goal starts with its trial list — pass todos, each as «动作 → 预期».");
+							return fail("验收目标要先给试做清单 —— todos 每条写成「动作 → 预期」。");
 						}
 						const itemCheck = validateAcceptanceItems(
 							params.todos.map((entry) => (typeof entry === "string" ? entry : entry.text)),
@@ -197,11 +197,11 @@ export function registerLoopTool(rt: Runtime) {
 						const add = addAcceptanceItems(state, items);
 						if (!add.ok) return fail(add.error);
 						return done(
-							`🧪 acceptance goal #${r.goal.id} created with ${items.length} item(s). The user closes each with /loop pass or /loop fail.`,
+							`🧪 验收目标 #${r.goal.id} 建好了，${items.length} 条。用户逐条用 /loop-pass 或 /loop-fail 判定。`,
 						);
 					}
 					return done(
-						`📋 goal draft #${r.goal.id} created: "${r.goal.title}"\nNext: recon/ask if needed, then activate_goal to freeze acceptance criteria.`,
+						`📋 目标草稿 #${r.goal.id} 建好了：「${r.goal.title}」\n下一步：需要的话先侦察或问用户，然后 activate_goal 冻结验收标准。`,
 					);
 				}
 				case "activate_goal": {
@@ -215,7 +215,7 @@ export function registerLoopTool(rt: Runtime) {
 					if (critLint.length > 0) return fail(composeInputRefusal(critLint));
 					if (!params.todos?.length) {
 						return fail(
-							"activation needs the first batch of steps — pass todos with activate_goal (more can be added later with add_todos). A goal without a plan isn't a plan.",
+							"激活要带上第一批步骤 —— activate_goal 时传 todos，之后可以用 add_todos 加。没有计划的 goal 不算计划。",
 						);
 					}
 					const todoLintA = scanJargonFields(
@@ -238,10 +238,10 @@ export function registerLoopTool(rt: Runtime) {
 						if (!st.isRepo) {
 							// Not a failure — branching is impossible here, not unwanted.
 							// Skip but SAY it; silent fallback is the one illegal move.
-							branchSkippedReason = "not a git repo — branch mode skipped";
+							branchSkippedReason = "不是 git 仓库 —— 跳过分支模式";
 						} else if (st.dirty) {
 							return fail(
-								"the working tree has uncommitted changes — branch mode requires a clean start, commit or stash before activating.",
+								"工作区有未提交的改动 —— 分支模式要求干净开始，先提交或 stash 再激活。",
 							);
 						} else {
 							const goalId = state.goal?.id ?? state.nextGoalId;
@@ -259,42 +259,42 @@ export function registerLoopTool(rt: Runtime) {
 					);
 					if (!addR.ok) return fail(addR.error);
 					const branchLine = branchOpts
-						? `\nBranch mode: on ${branchOpts.branchName} (base ${branchOpts.baseBranch}). Commit at each step completion; merging back is the user's job.`
+						? `\n分支模式：在 ${branchOpts.branchName} 上（基于 ${branchOpts.baseBranch}）。每完成一步提交一次，合并回主干由用户做。`
 						: branchSkippedReason
-							? `\nBranch mode: ${branchSkippedReason}.`
-							: "\nBranch mode: off (explicit opt-out) — working straight on the current branch.";
+							? `\n分支模式：${branchSkippedReason}。`
+							: "\n分支模式：关（显式关闭）—— 直接在当前分支上改。";
 					return done(
-						`🎯 goal activated, acceptance criteria frozen (${state.goal?.criteria.length}), ${params.todos.length} step(s) planned.${branchLine}\nNext: start_todo the first step.`,
+						`🎯 目标已激活，验收标准冻结（${state.goal?.criteria.length} 条），计划了 ${params.todos.length} 步。${branchLine}\n下一步：start_todo 第一步。`,
 					);
 				}
 				case "amend_criteria": {
 					if (!params.what || !params.why)
 						return fail(
-							"amending criteria requires both: what changed and why. Quietly loosening standards mid-work is the exact fraud this prevents.",
+							"改验收标准要同时说清：改了什么、为什么。悄悄放宽标准正是这个机制要防的。",
 						);
 					const r = amendCriteria(state, params.what, params.why, (params.criteria ?? []) as Criterion[]);
 					if (!r.ok) return fail(r.error);
-					return done(`✏️ criteria amended and logged: ${params.what}`);
+					return done(`✏️ 验收标准已改并记录：${params.what}`);
 				}
 				case "set_verify_command": {
 					if (!params.verifyCommand?.length)
-						return fail('set_verify_command needs a verifyCommand array, e.g. ["node","test.js"].');
-					if (!params.why) return fail("changing the verify command needs a reason (why).");
+						return fail('set_verify_command 需要 verifyCommand 数组，比如 ["node","test.js"]。');
+					if (!params.why) return fail("换验证命令要写理由（why）。");
 					const r = updateVerifyCommand(state, params.verifyCommand, params.why);
 					if (!r.ok) return fail(r.error);
-					return done(`🔧 verify command changed and logged: ${params.verifyCommand.join(" ")}`);
+					return done(`🔧 验证命令已换并记录：${params.verifyCommand.join(" ")}`);
 				}
 				case "abandon_goal": {
 					if (!params.why)
 						return fail(
-							"abandoning a goal requires a reason (why) — abandonment is a legal decision, but it must be explicit.",
+							"放弃目标要写理由（why）—— 放弃是合法决定，但必须写明。",
 						);
 					const r = abandonGoal(state, params.why);
 					if (!r.ok) return fail(r.error);
-					return done(`🗑️ goal abandoned: ${params.why}\nThe record stays in .loop-coding/todo/.`);
+					return done(`🗑️ 目标已放弃：${params.why}\n记录留在 .loop-coding/todo/。`);
 				}
 				case "add_todos": {
-					if (!params.todos?.length) return fail("add_todos needs a todos array.");
+					if (!params.todos?.length) return fail("add_todos 需要 todos 数组。");
 					const todoLint = scanJargonFields(
 						params.todos.map(
 							(entry, i) => [`todo ${i + 1}`, typeof entry === "string" ? entry : entry.text] as [string, string],
@@ -306,12 +306,12 @@ export function registerLoopTool(rt: Runtime) {
 					);
 					const r = addTodos(state, items);
 					if (!r.ok) return fail(r.error);
-					return done(`📝 added ${params.todos.length} step(s)${params.rework ? " (rework)" : ""}. start_todo the first one.`);
+					return done(`📝 加了 ${params.todos.length} 步${params.rework ? "（返工）" : ""}。start_todo 第一步。`);
 				}
 				case "start_todo": {
 					const r = startTodo(state, params.id ?? -1);
 					if (!r.ok) return fail(r.error);
-					return done(`▶ step #${params.id} in progress.`);
+					return done(`▶ 步骤 #${params.id} 开始。`);
 				}
 				case "complete_todo": {
 					const r = completeTodo(state, params.id ?? -1, "model");
@@ -323,33 +323,33 @@ export function registerLoopTool(rt: Runtime) {
 					const hint = decision ? `\n💡 ${decision}` : "";
 					// No report here: the todo already says what the step was for.
 					// Completion is the record.
-					return done(`✅ step #${params.id} completed.${hint}`);
+					return done(`✅ 步骤 #${params.id} 完成。${hint}`);
 				}
 				case "void_todo": {
-					if (!params.why) return fail("voiding a step requires a reason (why).");
+					if (!params.why) return fail("作废步骤要写理由（why）。");
 					const r = voidTodo(state, params.id ?? -1, params.why, "model");
 					if (!r.ok) return fail(r.error);
-					return done(`〜 step #${params.id} voided: ${params.why}`);
+					return done(`〜 步骤 #${params.id} 已作废：${params.why}`);
 				}
 				case "verify": {
 					const goal = state.goal;
 					if (!goal?.verifyCommand?.length)
-						return fail("the goal has no verify command — activate_goal should have been given verifyCommand.");
+						return fail("这个 goal 没有验证命令 —— activate_goal 时应该给 verifyCommand。");
 					// Branch mode discipline: verification must pin a committed,
 					// reproducible state — uncommitted changes make "what was
 					// verified" unknowable. The user commits; we never do it for them.
 					let gitHead: string | undefined;
 					if (goal.branchMode) {
 						const st = await gitStatus(rt.gitExec, ctx.cwd);
-						if (!st.isRepo) return fail("branch-mode goal but the current directory isn't in a git repo.");
+						if (!st.isRepo) return fail("分支模式的 goal，但当前目录不在 git 仓库里。");
 						if (st.branch !== goal.branchName) {
 							return fail(
-								`not on the goal branch (on ${st.branch ?? "detached HEAD"}, should be ${goal.branchName}) — switch back before verifying; don't accept the wrong code.`,
+								`不在目标分支上（现在在 ${st.branch ?? "detached HEAD"}，应该在 ${goal.branchName}）—— 切回去再验证，别验证错的代码。`,
 							);
 						}
 						if (st.dirty) {
 							return fail(
-								"the working tree has uncommitted changes — in branch mode, verify must target a committed, reproducible state. Commit first (you write the message), then run verify.",
+								"工作区有未提交的改动 —— 分支模式下验证必须对着已提交、可复现的状态。先提交（消息你来写），再跑验证。",
 							);
 						}
 						gitHead = st.head ?? undefined;
@@ -382,25 +382,25 @@ export function registerLoopTool(rt: Runtime) {
 					// the call itself goes through the loop tool.
 					registerAction(state);
 					if (result.code === 0) {
-						const hashNote = gitHead ? `, tree at ${gitHead.slice(0, 8)}` : "";
+						const hashNote = gitHead ? `，树在 ${gitHead.slice(0, 8)}` : "";
 						return done(
-							`✅ verify passed (exit 0, evidence #${ev.id}${hashNote}).\n` +
-								`⚠️ Any file edit from now on voids this verification — re-run before delivering.\nOutput tail:\n${tail.slice(-800)}`,
+							`✅ 验证通过（退出码 0，证据 #${ev.id}${hashNote}）。\n` +
+								`⚠️ 之后任何文件改动都会作废这次验证 —— 交付前重跑。\n输出尾部：\n${tail.slice(-800)}`,
 						);
 					}
 					const circuit =
 						state.circuitFailures >= 2
-							? `\n🚨 the same failure has hit ${state.circuitFailures} times in a row — stop retrying the same thing, try a different approach or ask the user.`
+							? `\n🚨 同一个失败连续出现 ${state.circuitFailures} 次 —— 别再用同样的办法重试，换个思路或者问用户。`
 							: "";
 					return done(
-						`❌ verify failed (exit ${result.code}, evidence #${ev.id}). Failure output tail:\n${tail.slice(-1200)}${circuit}`,
+						`❌ 验证失败（退出码 ${result.code}，证据 #${ev.id}）。失败输出尾部：\n${tail.slice(-1200)}${circuit}`,
 					);
 				}
 				case "review": {
 					const goal = state.goal;
-					if (!goal || goal.status !== "active") return fail("no active goal to review.");
+					if (!goal || goal.status !== "active") return fail("没有激活的 goal 可以审查。");
 					if (!goal.criteria.some((c) => c.kind === "review"))
-						return fail("this goal has no [review] criteria — no isolated review needed.");
+						return fail("这个 goal 没有 [review] 标准 —— 不需要独立审查。");
 					state.phase = "review";
 					const { runReviewer, parseVerdict } = await import("./review/reviewer.ts");
 					// Branch mode: the reviewer has no bash, so we compute the
@@ -414,7 +414,7 @@ export function registerLoopTool(rt: Runtime) {
 						const stat = await rt.gitExec("git", ["diff", "--stat", range], ctx.cwd);
 						const diffText =
 							(stat.stdout + "\n" + diff.stdout).slice(0, 8000) ||
-							"(empty diff — no commits on the branch yet, nothing to review)";
+							"（空 diff —— 分支上还没有提交，没东西可审）";
 						diffContext = { baseBranch: goal.baseBranch, branchName: goal.branchName, diffText };
 					}
 					// Inherit the HOST session's model — hard-learned: without this
@@ -437,18 +437,18 @@ export function registerLoopTool(rt: Runtime) {
 					registerAction(state);
 					if (verdict.unreliable || !spawnOk) {
 						return done(
-							`⚠️ review ran but its output can't be parsed — doesn't count (the reviewer didn't answer in format).\nRaw output tail:\n${verdict.rawTail.slice(-600)}`,
+							`⚠️ 审查跑了但输出解析不了 —— 不算数（审查者没按格式回答）。\n原始输出尾部：\n${verdict.rawTail.slice(-600)}`,
 						);
 					}
 					if (verdict.passed) {
-						return done(`✅ review passed. Note: any file edit after this expires the review.`);
+						return done(`✅ 审查通过。注意：之后任何文件改动都会作废这次审查。`);
 					}
 					const notes = verdict.perCriterion
 						.filter((p) => p.verdict === "fail")
 						.map((p) => `  ${p.n}. ${p.note}`)
 						.join("\n");
 					return done(
-						`❌ review failed, issues:\n${notes}\nAfter fixing, verify again and review again.\nReviewer output tail (for diagnosis):\n${verdict.rawTail.slice(-500)}`,
+						`❌ 审查不通过，问题：\n${notes}\n改完再验证、再审查。\n审查者输出尾部（供诊断）：\n${verdict.rawTail.slice(-500)}`,
 					);
 				}
 				case "reconcile": {
@@ -459,15 +459,15 @@ export function registerLoopTool(rt: Runtime) {
 					});
 					const downgrades = (state.goal?.amendments ?? []).filter((a) => a.downgrade);
 					if (downgrades.length) {
-						lines.push("\n⚠️⚠️ criteria were downgraded — the final report to the user must say so:");
-						for (const a of downgrades) lines.push(`  ⚠️ ${a.what} (reason: ${a.why})`);
+						lines.push("\n⚠️⚠️ 验收标准被放宽过 —— 最终汇报必须告诉用户：");
+						for (const a of downgrades) lines.push(`  ⚠️ ${a.what}（理由：${a.why}）`);
 					}
 					lines.push(
 						report.canClose
-							? "\n🎉 all criteria pass — close_goal is allowed."
-							: `\n⛔ can't finish yet:\n${report.blockers.map((b) => `- ${b}`).join("\n")}`,
+							? "\n🎉 所有标准都通过 —— 可以 close_goal。"
+							: `\n⛔ 还不能收工：\n${report.blockers.map((b) => `- ${b}`).join("\n")}`,
 					);
-					return done(`📊 acceptance reconciliation:\n${lines.join("\n")}`);
+					return done(`📊 验收对账：\n${lines.join("\n")}`);
 				}
 				case "close_goal": {
 					// target picks which goal: the model's own development goal
@@ -477,26 +477,26 @@ export function registerLoopTool(rt: Runtime) {
 
 					if (target === "acceptance") {
 						const goal = state.acceptance;
-						if (!goal || goal.status !== "active") return fail("no active acceptance goal to close.");
+						if (!goal || goal.status !== "active") return fail("没有激活的验收目标可以关。");
 						const open = state.todos.filter(
 							(t) => t.goalId === goal.id && (t.status === "pending" || t.status === "in_progress"),
 						);
 						if (open.length > 0) {
 							return fail(
-								`acceptance has ${open.length} step(s) without a verdict — the user runs /loop pass <id> or /loop fail <id> <reason> for each.`,
+								`验收还有 ${open.length} 步没有结论 —— 用户对每条跑 /loop-pass <编号> 或 /loop-fail <编号> <理由>。`,
 							);
 						}
 						const failed = state.todos.filter((t) => t.origin === "acceptance" && t.status === "voided");
 						const r = closeAcceptanceGoal(state);
 						if (!r.ok) return fail(r.error);
 						const note = failed.length
-							? `\n${failed.length} step(s) failed — open a development goal to fix them:\n${failed.map((t) => `- #${t.id} ${t.text} —— ${t.voidReason}`).join("\n")}`
-							: "\nAll acceptance steps passed.";
-						return done(`✅ acceptance goal "${goal.title}" closed.${note}`);
+							? `\n${failed.length} 步被打回 —— 开个开发目标去修：\n${failed.map((t) => `- #${t.id} ${t.text} —— ${t.voidReason}`).join("\n")}`
+							: "\n验收步骤全部通过。";
+						return done(`✅ 验收目标「${goal.title}」已关闭。${note}`);
 					}
 
 					const goal = state.goal;
-					if (!goal || goal.status !== "active") return fail("no active goal to close.");
+					if (!goal || goal.status !== "active") return fail("没有激活的 goal 可以关。");
 
 					// Development goals: the model closes them on code evidence.
 					// A trial list is optional — a deletion or a pure refactor has
@@ -511,7 +511,7 @@ export function registerLoopTool(rt: Runtime) {
 					const report = reconcileGoal(state, { humanConfirmed: [] });
 					if (!report.canClose) {
 						return fail(
-							`acceptance incomplete, cannot close:\n${report.blockers.map((b) => `- ${b}`).join("\n")}\nresolve these, then close_goal.`,
+							`验收没完成，不能关：\n${report.blockers.map((b) => `- ${b}`).join("\n")}\n解决后再 close_goal。`,
 						);
 					}
 					const r = closeGoal(state);
@@ -520,14 +520,14 @@ export function registerLoopTool(rt: Runtime) {
 					if (items.length > 0) {
 						const handoff = handOffAcceptance(state, items);
 						if (!handoff.ok) return fail(handoff.error);
-						handoffNote = ` ${items.length} acceptance item(s) handed to acceptance goal #${state.acceptance!.id} — the user closes each with /loop pass or /loop fail.`;
+						handoffNote = ` ${items.length} 条验收项交给了验收目标 #${state.acceptance!.id} —— 用户逐条用 /loop-pass 或 /loop-fail 判定。`;
 					}
 					const downgrades = (goal.amendments ?? []).filter((a) => a.downgrade);
 					const downgradeNotice = downgrades.length
-						? `\n\n⚠️⚠️ you MUST declare in the final report to the user: criteria were downgraded ${downgrades.length} time(s) during execution:\n` +
-							downgrades.map((a) => `- ${a.what} (reason: ${a.why})`).join("\n")
+						? `\n\n⚠️⚠️ 最终汇报必须告诉用户：执行过程中验收标准被放宽了 ${downgrades.length} 次：\n` +
+							downgrades.map((a) => `- ${a.what}（理由：${a.why}）`).join("\n")
 						: "";
-					return done(`🎉 development goal "${goal.title}" complete.${handoffNote}${downgradeNotice}`);
+					return done(`🎉 开发目标「${goal.title}」完成。${handoffNote}${downgradeNotice}`);
 				}
 				case "reset_acceptance": {
 					// The model sends a failed step back after fixing it. It can only
@@ -535,25 +535,25 @@ export function registerLoopTool(rt: Runtime) {
 					// user's call.
 					const r = resetAcceptanceItem(state, params.id ?? -1);
 					if (!r.ok) return fail(r.error);
-					return done(`↩ acceptance step #${params.id} sent back for a re-judge — the user runs /loop pass or /loop fail again.`);
+					return done(`↩ 验收步骤 #${params.id} 退回重判 —— 用户再跑 /loop-pass 或 /loop-fail。`);
 				}
 				case "get_status": {
 					const parts: string[] = [];
 					const goal = state.goal;
 					if (!goal) {
-						parts.push("no development goal right now. create_goal to begin.");
+						parts.push("现在没有开发目标。create_goal 开始。");
 					} else {
 						const todos = state.todos
 							.filter((t) => t.goalId === goal.id)
 							.map(
 								(t) =>
-									`${t.status === "completed" ? "✅" : t.status === "in_progress" ? "▶" : t.status === "voided" ? "〜" : "☐"} #${t.id} ${t.text}${t.voidReason ? ` (voided: ${t.voidReason})` : ""}`,
+									`${t.status === "completed" ? "✅" : t.status === "in_progress" ? "▶" : t.status === "voided" ? "〜" : "☐"} #${t.id} ${t.text}${t.voidReason ? `（作废：${t.voidReason}）` : ""}`,
 							);
 						parts.push(
-							`🎯 goal #${goal.id} "${goal.title}" [${goal.status}] kind=${goal.kind} phase=${state.phase}\n` +
-								`acceptance criteria:\n${goal.criteria.map((c) => `  ${c.n}. [${c.kind}] ${c.text}`).join("\n")}\n` +
-								`steps:\n${todos.join("\n") || "  (none)"}\n` +
-								`(internal counters: mutations=${state.mutationSeq}, consecutive failures=${state.circuitFailures})`,
+							`🎯 目标 #${goal.id}「${goal.title}」[${goal.status}] 类型=${goal.kind} 阶段=${state.phase}\n` +
+								`验收标准：\n${goal.criteria.map((c) => `  ${c.n}. [${c.kind}] ${c.text}`).join("\n")}\n` +
+								`步骤：\n${todos.join("\n") || "  （无）"}\n` +
+								`（内部计数：改动 ${state.mutationSeq} 次，连续失败 ${state.circuitFailures} 次）`,
 						);
 					}
 					const acc = state.acceptance;
@@ -563,14 +563,14 @@ export function registerLoopTool(rt: Runtime) {
 							.filter((t) => t.goalId === acc.id)
 							.map(
 								(t) =>
-									`${t.status === "completed" ? "✅" : t.status === "voided" ? "❌" : "☐"} #${t.id} ${t.text}${t.voidReason ? ` (failed: ${t.voidReason})` : ""}`,
+									`${t.status === "completed" ? "✅" : t.status === "voided" ? "❌" : t.status === "cancelled" ? "⊘" : "☐"} #${t.id} ${t.text}${t.voidReason ? `（打回：${t.voidReason}）` : ""}`,
 							);
-						parts.push(`🧪 acceptance goal #${acc.id} [${acc.status}]\n${accTodos.join("\n") || "  (no items)"}`);
+						parts.push(`🧪 验收目标 #${acc.id} [${acc.status}]\n${accTodos.join("\n") || "  （没有条目）"}`);
 					}
 					const legacyFailed = acceptanceTodos.filter((t) => t.status === "voided" && (!acc || t.goalId !== acc.id));
 					if (legacyFailed.length > 0) {
 						parts.push(
-							`🧪 legacy failed items ${legacyFailed.length}\n${legacyFailed.map((t) => `❌ #${t.id} ${t.text} (failed: ${t.voidReason})`).join("\n")}`,
+							`🧪 历史打回项 ${legacyFailed.length} 条\n${legacyFailed.map((t) => `❌ #${t.id} ${t.text}（打回：${t.voidReason}）`).join("\n")}`,
 						);
 					}
 					return done(parts.join("\n\n"));

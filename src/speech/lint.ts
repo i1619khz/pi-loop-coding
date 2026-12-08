@@ -70,9 +70,9 @@ export function scanJargon(text: string): JargonHit[] {
 export function composeJargonNudge(hits: JargonHit[]): string {
 	const list = hits.map((h) => `「${h.word}」`).join("、");
 	return (
-		`Your last reply used jargon: ${list}. ` +
-		`Those words don't say anything plain — say the same thing again in plain words. ` +
-		`Requirements: none of those words may appear in the rewrite, and the meaning stays intact.`
+		`你刚才的回复用了黑话：${list}。` +
+		`这些词什么都没说清 —— 用普通话把同一件事再说一遍。` +
+		`要求：重写里不能出现这些词，意思不变。`
 	);
 }
 
@@ -165,9 +165,9 @@ export function scanJargonFields(fields: Array<[label: string, text: string]>): 
 export function composeInputRefusal(results: Array<{ label: string; hits: JargonHit[] }>): string {
 	const parts = results.map((r) => `${r.label}: ${r.hits.map((h) => `「${h.word}」`).join("")}`).join("; ");
 	return (
-		`jargon in what you tried to write down — ${parts}. ` +
-		`These words will be re-injected into my own prompt every turn, so they must be plain. ` +
-		`Rewrite without them and call again; if the user used the word, cite it in 「」 as a quote, don't adopt it.`
+		`你要写下来的东西里有黑话 —— ${parts}。` +
+		`这些词会每轮重新进入我的提示，必须是普通话。` +
+		`换掉它们重写再调一次；如果用户自己用了这个词，用「」当引用，不要当自己的词用。`
 	);
 }
 

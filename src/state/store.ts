@@ -107,12 +107,12 @@ export function ensureAcceptanceGoal(state: LoopState): Goal {
 /** Pure check for the trial list — run before closing, so a bad list never strands a closed goal. */
 export function validateAcceptanceItems(items: string[]): RuleResult {
 	if (items.length === 0)
-		return err("a delivery without a trial list is a claim, not a delivery — pass acceptance items as «动作 → 预期».");
+		return err("交付没有试做清单就只是声称 —— 用「动作 → 预期」传验收项。");
 	const bad = items.find((text) => {
 		const [action, expected] = text.split("→");
 		return !action?.trim() || !expected?.trim();
 	});
-	if (bad) return err(`acceptance item "${bad}" must read «动作 → 预期» — what the user does, then what they should see.`);
+	if (bad) return err(`验收项「${bad}」要写成「动作 → 预期」—— 用户做什么，然后应该看到什么。`);
 	return ok;
 }
 
@@ -151,24 +151,24 @@ export function normalizeCriteria(input: CriterionInput[]): Criterion[] {
  */
 export function validateActivation(state: LoopState, criteria: Criterion[], verifyCommand?: string[]): RuleResult {
 	const goal = state.goal;
-	if (!goal || goal.status !== "draft") return err("no draft goal to activate.");
+	if (!goal || goal.status !== "draft") return err("没有可激活的草稿目标。");
 	// Acceptance goals are judged by their todo list, not by frozen criteria —
 	// the 3-7 rule is a development-goal rule.
 	if (goal.kind === "acceptance") return ok;
 	if (criteria.length < 3)
 		return err(
-			`only ${criteria.length} criteria — fewer than 3 usually means the requirement isn't clear yet; go back and confirm with the user.`,
+			`只有 ${criteria.length} 条标准 —— 少于 3 条通常说明需求还没想清；回去和用户确认。`,
 		);
 	if (criteria.length > 7)
 		return err(
-			`${criteria.length} criteria exceeds the 7-criterion cap — this goal is too big; split it into smaller goals and do them one at a time.`,
+			`${criteria.length} 条标准超过了 7 条上限 —— 这个目标太大，拆成小目标一个个做。`,
 		);
 	if (criteria.some((c) => c.kind === "machine") && !verifyCommand?.length) {
-		return err("[machine] criteria exist but no verify command was given — machine-verifiable criteria need a runnable command.");
+		return err("有 [machine] 标准但没有给验证命令 —— 机器可验的标准需要一条能跑的命令。");
 	}
 	if (goal.kind === "development" && criteria.some((c) => c.kind === "human")) {
 		return err(
-			"development goals take machine/review criteria only — human acceptance belongs in the acceptance goal, where the user closes each step with /loop pass or /loop fail.",
+			"开发目标只能收 machine/review 标准 —— 人的验收属于验收目标，由用户逐条 /loop-pass 或 /loop-fail 判定。",
 		);
 	}
 	return ok;
@@ -219,9 +219,9 @@ function detectDowngrade(before: Criterion[], after: Criterion[]): boolean {
 
 export function amendCriteria(state: LoopState, what: string, why: string, updated: Criterion[]): RuleResult {
 	const goal = state.goal;
-	if (!goal || goal.status !== "active") return err("only an active goal can have its criteria amended.");
+	if (!goal || goal.status !== "active") return err("只有激活的 goal 才能改验收标准。");
 	if (!why.trim())
-		return err("amending criteria requires a reason (why) — quietly lowering standards mid-work is the fraud this prevents.");
+		return err("改验收标准要写理由（why）—— 干活中途悄悄降低标准正是这个机制要防的。");
 	const downgrade = updated.length > 0 && detectDowngrade(goal.criteria, updated);
 	goal.amendments.push({ at: state.mutationSeq, ts: new Date().toISOString(), what, why, downgrade });
 	if (updated.length) goal.criteria = updated;
@@ -235,10 +235,10 @@ export function amendCriteria(state: LoopState, what: string, why: string, updat
  */
 export function updateVerifyCommand(state: LoopState, command: string[], why: string): RuleResult {
 	const goal = state.goal;
-	if (!goal || (goal.status !== "active" && goal.status !== "draft")) return err("no active goal.");
-	if (!command.length) return err("the verify command can't be empty.");
+	if (!goal || (goal.status !== "active" && goal.status !== "draft")) return err("没有激活的 goal。");
+	if (!command.length) return err("验证命令不能为空。");
 	if (!why.trim())
-		return err("changing the verify command also needs a reason (why) — e.g. the old one doesn't run in this environment.");
+		return err("换验证命令也要写理由（why）—— 比如旧的在这台机器上跑不了。");
 	goal.amendments.push({
 		at: state.mutationSeq,
 		ts: new Date().toISOString(),
@@ -252,8 +252,8 @@ export function updateVerifyCommand(state: LoopState, command: string[], why: st
 /** Abandon the goal — explicit, reason mandatory, record stays in the ledger. */
 export function abandonGoal(state: LoopState, reason: string): RuleResult {
 	const goal = state.goal;
-	if (!goal || (goal.status !== "active" && goal.status !== "draft")) return err("no active goal to abandon.");
-	if (!reason.trim()) return err("abandoning requires a reason — quitting is allowed, silently disappearing is not.");
+	if (!goal || (goal.status !== "active" && goal.status !== "draft")) return err("没有可以放弃的 goal。");
+	if (!reason.trim()) return err("放弃要写理由 —— 放弃是允许的，悄悄消失不行。");
 	goal.status = "abandoned";
 	goal.abandonReason = reason;
 	goal.closedAt = new Date().toISOString();
@@ -286,7 +286,7 @@ function acceptanceFormatGate(goal: Goal, items: AddTodoItem[]): RuleResult {
 	});
 	if (bad) {
 		return err(
-			`acceptance step "${bad.text}" isn't something the user can try — write it as «动作 → 预期», e.g. «没目标时让我改文件 → 看到拒绝提示».`,
+			`验收步骤「${bad.text}」用户没法试 —— 写成「动作 → 预期」，比如「没目标时让我改文件 → 看到拒绝提示」。`,
 		);
 	}
 	return ok;
@@ -295,7 +295,7 @@ function acceptanceFormatGate(goal: Goal, items: AddTodoItem[]): RuleResult {
 export function addTodos(state: LoopState, items: AddTodoItem[]): RuleResult {
 	const goal = state.goal;
 	if (!goal || goal.status !== "active")
-		return err("no active goal — todos must hang under an activated goal, orphan todos are not allowed.");
+		return err("没有激活的 goal —— todo 必须挂在激活的目标下，不允许孤儿 todo。");
 	const format = acceptanceFormatGate(goal, items);
 	if (!format.ok) return format;
 	const result = applyTodoMutation(state.todos, "add", {
@@ -313,7 +313,7 @@ export function addTodos(state: LoopState, items: AddTodoItem[]): RuleResult {
 /** Add trial items to the acceptance goal — the one todo list the model may write but never close. */
 export function addAcceptanceItems(state: LoopState, items: string[]): RuleResult {
 	const goal = state.acceptance;
-	if (!goal || goal.status !== "active") return err("no active acceptance goal — items arrive when a development goal closes.");
+	if (!goal || goal.status !== "active") return err("没有激活的验收目标 —— 验收项在开发目标关闭时进来。");
 	const format = acceptanceFormatGate(
 		goal,
 		items.map((text) => ({ text })),
@@ -412,9 +412,9 @@ export function autoCloseAcceptanceIfDone(state: LoopState): boolean {
  */
 export function cancelAcceptanceItem(state: LoopState, id: number): RuleResult {
 	const todo = state.todos.find((t) => t.id === id && t.origin === "acceptance");
-	if (!todo) return err(`no acceptance step #${id}.`);
-	if (todo.status === "completed") return err(`step #${id} already passed — a pass is a record, not a draft.`);
-	if (todo.status === "cancelled") return err(`step #${id} is already cancelled.`);
+	if (!todo) return err(`没有验收步骤 #${id}。`);
+	if (todo.status === "completed") return err(`步骤 #${id} 已经通过了 —— 通过是记录，不是草稿。`);
+	if (todo.status === "cancelled") return err(`步骤 #${id} 已经取消了。`);
 	todo.status = "cancelled";
 	todo.voidReason = undefined;
 	autoCloseAcceptanceIfDone(state);
@@ -425,7 +425,7 @@ export function applyUserVerdict(state: LoopState, id: number, verdict: "pass" |
 	// Find by origin, not by the current goal: a failed item from a closed
 	// acceptance goal is still the user's to judge, and must not be lost.
 	const todo = state.todos.find((t) => t.id === id && t.origin === "acceptance");
-	if (!todo) return err(`no acceptance step #${id}.`);
+	if (!todo) return err(`没有验收步骤 #${id}。`);
 	// The user may overrule an earlier verdict — a mistaken fail can become a
 	// pass, and a mistaken pass can become a fail. The model has no such path.
 	if (verdict === "pass") {
@@ -435,7 +435,7 @@ export function applyUserVerdict(state: LoopState, id: number, verdict: "pass" |
 		autoCloseAcceptanceIfDone(state);
 		return ok;
 	}
-	if (!reason?.trim()) return err("a failed acceptance step needs a reason — say what went wrong, the model fixes from that.");
+	if (!reason?.trim()) return err("打回验收项要写理由 —— 说清哪里不对，模型才能修。");
 	todo.status = "voided";
 	todo.voidReason = reason;
 	return ok;
@@ -448,9 +448,9 @@ export function applyUserVerdict(state: LoopState, id: number, verdict: "pass" |
  */
 export function resetAcceptanceItem(state: LoopState, id: number): RuleResult {
 	const todo = state.todos.find((t) => t.id === id && t.origin === "acceptance");
-	if (!todo) return err(`no acceptance step #${id}.`);
-	if (todo.status === "pending") return err(`step #${id} is already waiting for a verdict.`);
-	if (todo.status !== "voided") return err(`only a failed step can be sent back — #${id} is ${todo.status}.`);
+	if (!todo) return err(`没有验收步骤 #${id}。`);
+	if (todo.status === "pending") return err(`步骤 #${id} 已经在等判定。`);
+	if (todo.status !== "voided") return err(`只有被打回的步骤能退回 —— #${id} 现在是 ${todo.status}。`);
 	todo.status = "pending";
 	todo.voidReason = undefined;
 	return ok;
@@ -713,12 +713,12 @@ export function branchModeCommitHint(state: LoopState, worktreeDirty: boolean): 
 	if (!state.goal?.branchMode) return null;
 	if (state.goal.status !== "active") return null;
 	if (!worktreeDirty) return null;
-	return "branch mode: this step's changes aren't committed yet — use the commit tool (you write the message) so the next verify counts them.";
+	return "分支模式：这一步的改动还没提交 —— 用 commit 工具提交（消息你来写），下次验证才算数。";
 }
 
 export function closeGoal(state: LoopState): RuleResult {
 	const goal = state.goal;
-	if (!goal || goal.status !== "active") return err("no active goal to close.");
+	if (!goal || goal.status !== "active") return err("没有激活的 goal 可以关。");
 	goal.status = "completed";
 	goal.closedAt = new Date().toISOString();
 	state.phase = "done";
@@ -728,13 +728,13 @@ export function closeGoal(state: LoopState): RuleResult {
 /** Close the user's inbox — allowed only after every step has a verdict. */
 export function closeAcceptanceGoal(state: LoopState): RuleResult {
 	const goal = state.acceptance;
-	if (!goal || goal.status !== "active") return err("no active acceptance goal to close.");
+	if (!goal || goal.status !== "active") return err("没有激活的验收目标可以关。");
 	const open = state.todos.filter((t) => t.goalId === goal.id && (t.status === "pending" || t.status === "in_progress"));
-	if (open.length > 0) return err(`acceptance has ${open.length} step(s) without a verdict.`);
+	if (open.length > 0) return err(`验收还有 ${open.length} 步没有结论。`);
 	// A failed item is an open problem, not a closed record — closing the
 	// goal with one still here would silently drop what the user found.
 	const failed = state.todos.filter((t) => t.origin === "acceptance" && t.status === "voided");
-	if (failed.length > 0) return err(`acceptance has ${failed.length} failed step(s) — fix them or re-judge them before closing.`);
+	if (failed.length > 0) return err(`验收还有 ${failed.length} 步被打回 —— 先修好或重判再关。`);
 	goal.status = "completed";
 	goal.closedAt = new Date().toISOString();
 	return ok;
@@ -868,13 +868,13 @@ export function decideWriteGate(state: LoopState, quickMode: boolean): string | 
 	const goal = state.goal;
 	if (!goal || goal.status !== "active") {
 		return (
-			"✋ blocked: no active goal — real work starts with a goal, not with edits. " +
-			"Create one (create_goal → activate_goal → add_todos), or ask the user whether this is small enough for /loop quick."
+			"✋ 拦下了：没有激活的 goal —— 正经干活从 goal 开始，不是从改文件开始。" +
+			"先建一个（create_goal → activate_goal → add_todos），或者问用户这事是不是小到可以用 /loop-quick。"
 		);
 	}
 	const hasSteps = state.todos.some((t) => t.goalId === goal.id && t.status !== "voided");
 	if (!hasSteps) {
-		return "✋ blocked: the active goal has no steps yet — break it down with add_todos before touching files.";
+		return "✋ 拦下了：激活的 goal 还没有步骤 —— 先用 add_todos 拆开再动文件。";
 	}
 	return null;
 }

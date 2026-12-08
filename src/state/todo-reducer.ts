@@ -123,7 +123,7 @@ function validateDeps(todos: Todo[], blockedBy: number[] | undefined, batchIds: 
 		}
 		const depTask = todos.find((t) => t.id === dep);
 		if (!depTask) return `blockedBy: #${dep} 不存在`;
-		if (depTask.status === "voided") return `blockedBy: #${dep} is voided — can't be a prerequisite`;
+		if (depTask.status === "voided") return `blockedBy: #${dep} 已作废 —— 不能当前置步骤`;
 	}
 	return undefined;
 }
