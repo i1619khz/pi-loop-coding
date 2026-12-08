@@ -81,11 +81,7 @@ const REPORT_LABELS: Record<string, string> = {
  * rewritten — other actions keep their text; the point is that a step's
  * report reads as a work log, not as a field dump.
  */
-export function formatLoopResult(
-	action: string,
-	text: string,
-	theme: { fg: (c: string, s: string) => string },
-): string | undefined {
+export function formatLoopResult(action: string, text: string, theme: { fg: (c: string, s: string) => string }): string | undefined {
 	if (action !== "complete_todo") return undefined;
 	const out: string[] = [];
 	for (const line of text.split("\n")) {
