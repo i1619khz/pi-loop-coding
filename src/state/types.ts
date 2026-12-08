@@ -173,6 +173,8 @@ export interface LoopState {
 	review?: ReviewVerdict;
 	/** The mechanism's own scoreboard: how often each gate actually fired. */
 	stats: { reportGateFires: number; writeGateRefusals: number };
+	/** Actions allowed between spoken reports — big tasks need a wider gap. */
+	reportGap: number;
 }
 
 export const EMPTY_STATE: LoopState = {
@@ -186,6 +188,7 @@ export const EMPTY_STATE: LoopState = {
 	nextEvidenceId: 1,
 	circuitFailures: 0,
 	stats: { reportGateFires: 0, writeGateRefusals: 0 },
+	reportGap: 8,
 };
 
 /** A verify evidence is fresh iff no mutation happened after it. */
