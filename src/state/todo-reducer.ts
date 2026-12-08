@@ -29,6 +29,8 @@ export const VALID_TRANSITIONS: Record<TodoStatus, ReadonlySet<TodoStatus>> = {
 	in_progress: new Set(["completed", "voided"]),
 	completed: new Set(),
 	voided: new Set(),
+	// Cancelled is terminal: the requirement is gone, nothing transitions out.
+	cancelled: new Set(),
 };
 
 export function isTransitionValid(from: TodoStatus, to: TodoStatus): boolean {

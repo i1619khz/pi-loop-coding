@@ -275,3 +275,39 @@ test("batch fail records the reason on every item", () => {
 	}
 	assert.ok(state.todos.every((t) => t.status === "voided" && t.voidReason === "都没看到"));
 });
+
+test("a cancelled item settles without a pass or a fail", () => {
+	const state = freshState();
+	store.ensureAcceptanceGoal(state);
+	store.addAcceptanceItems(state, ["a → b", "c → d"]);
+	const [a, b] = state.todos;
+	store.applyUserVerdict(state, a.id, "pass");
+	const r = store.cancelAcceptanceItem(state, b.id);
+	assert.ok(r.ok, r.ok ? "" : r.error);
+	assert.equal(state.todos.find((t) => t.id === b.id)?.status, "cancelled");
+	assert.equal(state.acceptance?.status, "completed", "cancel settles the inbox too");
+});
+
+test("a passed item cannot be cancelled", () => {
+	const state = freshState();
+	store.ensureAcceptanceGoal(state);
+	store.addAcceptanceItems(state, ["a → b"]);
+	const id = state.todos[0].id;
+	store.applyUserVerdict(state, id, "pass");
+	const r = store.cancelAcceptanceItem(state, id);
+	assert.equal(r.ok, false);
+	assert.match(r.ok ? "" : r.error, /already passed/);
+});
+
+test("a failed item can be cancelled when the requirement disappeared", () => {
+	const state = freshState();
+	store.ensureAcceptanceGoal(state);
+	store.addAcceptanceItems(state, ["a → b", "c → d"]);
+	const [a, b] = state.todos;
+	store.applyUserVerdict(state, a.id, "pass");
+	store.applyUserVerdict(state, b.id, "fail", "没看到");
+	assert.equal(state.acceptance?.status, "active", "the failure keeps it open");
+	const r = store.cancelAcceptanceItem(state, b.id);
+	assert.ok(r.ok);
+	assert.equal(state.acceptance?.status, "completed", "cancelling the failure settles it");
+});

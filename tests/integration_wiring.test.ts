@@ -184,7 +184,7 @@ test("real assembly: an acceptance goal needs its trial list", async () => {
 
 test("real assembly: standalone loop commands are registered", () => {
 	const { commands } = boot();
-	for (const name of ["loop", "loop-pass", "loop-fail", "loop-close", "loop-quick"]) {
+	for (const name of ["loop", "loop-pass", "loop-fail", "loop-close", "loop-quick", "loop-drop"]) {
 		assert.ok(commands.includes(name), `${name} exists`);
 	}
 	assert.ok(!commands.includes("loop-judge"), "judge is gone — pass and fail take its job");

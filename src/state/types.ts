@@ -76,7 +76,7 @@ export interface Goal {
  * Rework is not a status but an origin flag: a rework item is a pending/
  * in_progress/completed item that was appended after a verify/review failure.
  */
-export type TodoStatus = "pending" | "in_progress" | "completed" | "voided";
+export type TodoStatus = "pending" | "in_progress" | "completed" | "voided" | "cancelled";
 
 /** Where a todo came from: a development step or a user acceptance item. */
 export type TodoOrigin = "development" | "acceptance";

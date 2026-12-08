@@ -389,8 +389,26 @@ export function autoCloseAcceptanceIfDone(state: LoopState): boolean {
 	if (!goal || goal.status !== "active") return false;
 	const items = state.todos.filter((t) => t.goalId === goal.id);
 	if (items.length === 0) return false;
-	if (!items.every((t) => t.status === "completed")) return false;
+	// A cancelled item is settled too: the requirement disappeared, which is
+	// a conclusion, not an open question.
+	if (!items.every((t) => t.status === "completed" || t.status === "cancelled")) return false;
 	return closeAcceptanceGoal(state).ok;
+}
+
+/**
+ * Retire an acceptance item whose requirement disappeared — not a failure,
+ * not a pass. A pass is a record and cannot be cancelled; a failed item can
+ * be cancelled when the problem it describes no longer exists.
+ */
+export function cancelAcceptanceItem(state: LoopState, id: number): RuleResult {
+	const todo = state.todos.find((t) => t.id === id && t.origin === "acceptance");
+	if (!todo) return err(`no acceptance step #${id}.`);
+	if (todo.status === "completed") return err(`step #${id} already passed — a pass is a record, not a draft.`);
+	if (todo.status === "cancelled") return err(`step #${id} is already cancelled.`);
+	todo.status = "cancelled";
+	todo.voidReason = undefined;
+	autoCloseAcceptanceIfDone(state);
+	return ok;
 }
 
 export function applyUserVerdict(state: LoopState, id: number, verdict: "pass" | "fail", reason?: string): RuleResult {
@@ -483,8 +501,14 @@ export function parseUserVerdictCommand(args: string): UserVerdictCommand {
 /** Resolve a selector to concrete ids: "all" means every open acceptance item. */
 export function resolveVerdictTargets(state: LoopState, ids: number[] | "all"): number[] {
 	if (ids === "all") {
+		// "all" covers everything still undecided, failures included: a failed
+		// item can be re-judged as passed, or dropped when the requirement
+		// disappeared.
 		return state.todos
-			.filter((t) => t.origin === "acceptance" && (t.status === "pending" || t.status === "in_progress"))
+			.filter(
+				(t) =>
+					t.origin === "acceptance" && (t.status === "pending" || t.status === "in_progress" || t.status === "voided"),
+			)
 			.map((t) => t.id);
 	}
 	return ids;

@@ -23,9 +23,11 @@ import { registerGates } from "./gates.ts";
 import { registerCompactGuard } from "./compact-guard.ts";
 import {
 	applyUserVerdict,
+	cancelAcceptanceItem,
 	closeAcceptanceGoal,
 	decideWriteGate,
 	parseUserVerdictCommand,
+	parseVerdictSelector,
 	registerAction,
 	registerMutation,
 	resolveVerdictTargets,
@@ -284,6 +286,35 @@ export default function loopCoding(pi: ExtensionAPI) {
 		description: "开关 quick 模式:小修小补不需要 goal",
 		handler: async (_args, ctx) => {
 			await loopHandler("quick", ctx);
+		},
+	});
+
+	pi.registerCommand("loop-drop", {
+		description: "取消验收项:需求消失了,不算失败也不拦关门",
+		handler: async (args, ctx) => {
+			const sel = parseVerdictSelector(args ?? "");
+			if (!sel) {
+				ctx.ui.notify("用法:/loop-drop <编号|50-52|all>", "warning");
+				return;
+			}
+			const targets = resolveVerdictTargets(rt.state, sel);
+			if (targets.length === 0) {
+				ctx.ui.notify("没有可取消的验收项。", "info");
+				return;
+			}
+			const done: number[] = [];
+			const missed: string[] = [];
+			for (const id of targets) {
+				const r = cancelAcceptanceItem(rt.state, id);
+				if (r.ok) done.push(id);
+				else missed.push(`#${id} ${r.ok ? "" : r.error}`);
+			}
+			rt.persist();
+			projectToFile(rt.state, ctx.cwd).catch(() => {});
+			rt.updateWidget(ctx);
+			const lines = [`⊘ 取消 ${done.length} 条` + (done.length ? `:${done.map((id) => `#${id}`).join(" ")}` : "")];
+			if (missed.length) lines.push(`⚠️ ${missed.length} 条没动:${missed.join("; ")}`);
+			ctx.ui.notify(lines.join("\n"), "info");
 		},
 	});
 
