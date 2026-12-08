@@ -67,6 +67,48 @@ export function truncate(s: string, max: number): string {
 	return s.length <= max ? s : `${s.slice(0, max - 1)}…`;
 }
 
+/** Field labels the screen shows — the tool speaks English, the user doesn't. */
+const REPORT_LABELS: Record<string, string> = {
+	did: "做了什么",
+	evidence: "证据",
+	unverified: "还没验",
+	next: "下一步",
+	drift: "跑偏自查",
+};
+
+/**
+ * Reformat a loop tool result for the screen. Only complete_todo is
+ * rewritten — other actions keep their text; the point is that a step's
+ * report reads as a work log, not as a field dump.
+ */
+export function formatLoopResult(
+	action: string,
+	text: string,
+	theme: { fg: (c: string, s: string) => string },
+): string | undefined {
+	if (action !== "complete_todo") return undefined;
+	const out: string[] = [];
+	for (const line of text.split("\n")) {
+		const step = line.match(/^✅ step #(\d+) completed\.$/);
+		if (step) {
+			out.push(`✅ 完成步骤 #${step[1]}`);
+			continue;
+		}
+		const field = line.match(/^(did|evidence|unverified|next|drift): (.*)$/);
+		if (field) {
+			const label = REPORT_LABELS[field[1]] ?? field[1];
+			out.push(`  ${theme.fg("muted", label)}  ${field[2]}`);
+			continue;
+		}
+		if (line.startsWith("💡 branch mode:")) {
+			out.push("💡 改动还没提交，提交后再验证");
+			continue;
+		}
+		if (line.trim()) out.push(line);
+	}
+	return out.join("\n");
+}
+
 function renderLine(text: string, theme: { fg: (c: string, s: string) => string; bold: (s: string) => string }) {
 	return new Text(theme.fg("toolTitle", theme.bold(text)), 0, 0);
 }
@@ -80,6 +122,13 @@ export function loopToolRendererResolver(toolName: string, next: () => { renderC
 	if (toolName === "loop") {
 		return {
 			renderCall: (args: Record<string, unknown>, theme: any) => renderLine(`⚙️ ${describeLoopCall(args)}`, theme),
+			renderResult: (result: any, _options: any, theme: any, context: any) => {
+				const action = String(context?.args?.action ?? "");
+				const raw = result?.content?.[0]?.text;
+				const text = typeof raw === "string" ? raw : "";
+				const formatted = formatLoopResult(action, text, theme);
+				return new Text(formatted ?? text, 0, 0);
+			},
 		};
 	}
 	if (toolName === "commit") {
