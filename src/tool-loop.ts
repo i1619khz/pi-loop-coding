@@ -534,7 +534,7 @@ export function registerLoopTool(rt: Runtime) {
 							`🎯 目标 #${goal.id}「${goal.title}」[${goal.status}] 类型=${goal.kind} 阶段=${state.phase}\n` +
 								`验收标准：\n${goal.criteria.map((c) => `  ${c.n}. [${c.kind}] ${c.text}`).join("\n")}\n` +
 								`步骤：\n${todos.join("\n") || "  （无）"}\n` +
-								`（内部计数：改动 ${state.mutationSeq} 次，连续失败 ${state.circuitFailures} 次）`,
+								`（内部计数：改动 ${state.mutationSeq} 次，连续失败 ${state.circuitFailures} 次；写闸拦了 ${state.stats.writeGateRefusals} 次，周期汇报拦了 ${state.stats.reportGateFires} 次）`,
 						);
 					}
 					const acc = state.acceptance;
