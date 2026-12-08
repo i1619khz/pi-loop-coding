@@ -82,18 +82,13 @@ test("real assembly: a refused activation leaves the goal as a draft", async () 
 	assert.match(text, /steps:\s*\n\s*\(none\)/, "no steps attached");
 });
 
-test("real assembly: a development close without acceptance items is refused", async () => {
+test("real assembly: a development close without acceptance items is allowed", async () => {
 	const { tools } = boot();
 	const loop = tools.find((t) => t.name === "loop");
 	assert.ok(loop, "loop tool registered");
+	const ctx = { cwd: process.cwd(), hasUI: false };
 
-	await loop.execute(
-		"id",
-		{ action: "create_goal", title: "开发", requirement: "r", understood: "开发", notDoing: "不碰验收" },
-		undefined,
-		undefined,
-		{ cwd: process.cwd() },
-	);
+	await loop.execute("id", { action: "create_goal", title: "开发", requirement: "r" }, undefined, undefined, ctx);
 	await loop.execute(
 		"id",
 		{
@@ -105,13 +100,17 @@ test("real assembly: a development close without acceptance items is refused", a
 			],
 			verifyCommand: ["node", "x"],
 			todos: ["干活"],
+			branchMode: false,
 		},
 		undefined,
 		undefined,
-		{ cwd: process.cwd() },
+		ctx,
 	);
-	const refused = await loop.execute("id", { action: "close_goal" }, undefined, undefined, { cwd: process.cwd() });
-	assert.match(String(refused.content?.[0]?.text), /trial list|动作 → 预期/, "close refused without acceptance items");
+	await loop.execute("id", { action: "start_todo", id: 1 }, undefined, undefined, ctx);
+	await loop.execute("id", { action: "verify" }, undefined, undefined, ctx);
+	await loop.execute("id", { action: "complete_todo", id: 1 }, undefined, undefined, ctx);
+	const closed = await loop.execute("id", { action: "close_goal" }, undefined, undefined, ctx);
+	assert.match(String(closed.content?.[0]?.text), /complete/, "closed without a trial list");
 });
 
 test("real assembly: an acceptance goal needs its trial list", async () => {

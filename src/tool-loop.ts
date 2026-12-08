@@ -493,12 +493,15 @@ export function registerLoopTool(rt: Runtime) {
 					const goal = state.goal;
 					if (!goal || goal.status !== "active") return fail("no active goal to close.");
 
-					// Development goals: the model closes them on code evidence, but
-					// never empty-handed — the user needs a trial list, each item
-					// saying what to do and what to see.
+					// Development goals: the model closes them on code evidence.
+					// A trial list is optional — a deletion or a pure refactor has
+					// nothing for the user to try, and inventing items just to
+					// satisfy a rule is worse than skipping them.
 					const items = params.acceptance ?? [];
-					const itemCheck = validateAcceptanceItems(items);
-					if (!itemCheck.ok) return fail(itemCheck.error);
+					if (items.length > 0) {
+						const itemCheck = validateAcceptanceItems(items);
+						if (!itemCheck.ok) return fail(itemCheck.error);
+					}
 
 					const report = reconcileGoal(state, { humanConfirmed: [] });
 					if (!report.canClose) {
@@ -508,17 +511,18 @@ export function registerLoopTool(rt: Runtime) {
 					}
 					const r = closeGoal(state);
 					if (!r.ok) return fail(r.error);
-					const handoff = handOffAcceptance(state, items);
-					if (!handoff.ok) return fail(handoff.error);
-					const acceptGoal = state.acceptance!;
+					let handoffNote = "";
+					if (items.length > 0) {
+						const handoff = handOffAcceptance(state, items);
+						if (!handoff.ok) return fail(handoff.error);
+						handoffNote = ` ${items.length} acceptance item(s) handed to acceptance goal #${state.acceptance!.id} — the user closes each with /loop pass or /loop fail.`;
+					}
 					const downgrades = (goal.amendments ?? []).filter((a) => a.downgrade);
 					const downgradeNotice = downgrades.length
 						? `\n\n⚠️⚠️ you MUST declare in the final report to the user: criteria were downgraded ${downgrades.length} time(s) during execution:\n` +
 							downgrades.map((a) => `- ${a.what} (reason: ${a.why})`).join("\n")
 						: "";
-					return done(
-						`🎉 development goal "${goal.title}" complete. ${items.length} acceptance item(s) handed to acceptance goal #${acceptGoal.id} — the user closes each with /loop pass or /loop fail.${downgradeNotice}`,
-					);
+					return done(`🎉 development goal "${goal.title}" complete.${handoffNote}${downgradeNotice}`);
 				}
 				case "reset_acceptance": {
 					// The model sends a failed step back after fixing it. It can only
