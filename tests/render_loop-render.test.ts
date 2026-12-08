@@ -3,7 +3,6 @@ import { test } from "node:test";
 import {
 	describeCommitCall,
 	describeLoopCall,
-	formatLoopResult,
 	loopActionLabel,
 	loopToolRendererResolver,
 	truncate,
@@ -44,7 +43,6 @@ test("renderers via chain — resolver claims only loop/commit, passes others th
 	);
 	const loopOut = loopToolRendererResolver("loop", () => base as never)!;
 	assert.ok(loopOut.renderCall, "loop gets a renderCall");
-	assert.ok(loopOut.renderResult, "loop formats complete_todo results");
 	const commitOut = loopToolRendererResolver("commit", () => undefined)!;
 	assert.ok(commitOut.renderCall, "commit renders even with empty chain");
 });
@@ -52,21 +50,4 @@ test("renderers via chain — resolver claims only loop/commit, passes others th
 test("truncate helper boundaries", () => {
 	assert.equal(truncate("abc", 3), "abc");
 	assert.equal(truncate("abcd", 3), "ab…");
-});
-
-const fakeTheme = { fg: (_c: string, s: string) => s };
-
-test("complete_todo result reads as a Chinese work log", () => {
-	const raw = [
-		"✅ step #201 completed.",
-		"💡 branch mode: this step's changes aren't committed yet — use the commit tool (you write the message) so the next verify counts them.",
-	].join("\n");
-	const out = formatLoopResult("complete_todo", raw, fakeTheme)!;
-	assert.ok(out.includes("完成步骤 #201"), out);
-	assert.ok(out.includes("改动还没提交"), "branch hint translated");
-	assert.ok(!out.includes("branch mode"), "no English hint left");
-});
-
-test("other actions keep their result text", () => {
-	assert.equal(formatLoopResult("verify", "✅ verify passed", fakeTheme), undefined);
 });
