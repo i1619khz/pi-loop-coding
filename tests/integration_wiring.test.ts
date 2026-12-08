@@ -19,7 +19,7 @@ function boot(): {
 	tools: RegisteredTool[];
 	commands: string[];
 	shortcuts: Map<string, { description?: string; handler: ShortcutHandler }>;
-	sentMessages: string[];
+	sentMessages: { customType: string; content: string; display: boolean }[];
 } {
 	const tools: RegisteredTool[] = [];
 	const commands: string[] = [];
@@ -31,7 +31,7 @@ function boot(): {
 		on: () => {},
 		registerCommand: (name: string) => commands.push(name),
 		registerShortcut: (key: string, options: { description?: string; handler: ShortcutHandler }) => shortcuts.set(key, options),
-		sendUserMessage: (content: string) => sentMessages.push(content),
+		sendMessage: (message: { customType: string; content: string; display: boolean }) => sentMessages.push(message),
 		exec: async () => ({ code: 0, stdout: "", stderr: "", truncated: false, killed: false }),
 		appendEntry: () => {},
 	};
@@ -181,7 +181,11 @@ test("real assembly: F5 continues when idle", () => {
 	const f5 = shortcuts.get("f5");
 	assert.ok(f5, "f5 registered");
 	f5.handler({ isIdle: () => true, ui: { notify: () => {} } });
-	assert.deepEqual(sentMessages, ["继续"]);
+	assert.deepEqual(
+		sentMessages,
+		[{ customType: "loop-continue", content: "继续", display: false }],
+		"hidden message, not a user message",
+	);
 });
 
 test("real assembly: F5 stays quiet while the model streams", () => {
