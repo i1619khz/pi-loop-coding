@@ -49,13 +49,13 @@ test("real assembly: no active goal refuses edit and write", async () => {
 		cwd: process.cwd(),
 	});
 	assert.equal(editResult.isError, true, "edit must be refused with no goal");
-	assert.match(String(editResult.content?.[0]?.text), /no active goal/);
+	assert.match(String(editResult.content?.[0]?.text), /没有激活的 goal/);
 
 	const writeResult = await write.execute("id", { i: "写文件:测试", path: "x.ts", content: "x" }, undefined, undefined, {
 		cwd: process.cwd(),
 	});
 	assert.equal(writeResult.isError, true, "write must be refused with no goal");
-	assert.match(String(writeResult.content?.[0]?.text), /no active goal/);
+	assert.match(String(writeResult.content?.[0]?.text), /没有激活的 goal/);
 });
 
 test("real assembly: a refused activation leaves the goal as a draft", async () => {
@@ -85,12 +85,12 @@ test("real assembly: a refused activation leaves the goal as a draft", async () 
 		undefined,
 		{ cwd: process.cwd() },
 	);
-	assert.match(String(refused.content?.[0]?.text), /first batch of steps/, "activation refused for missing steps");
+	assert.match(String(refused.content?.[0]?.text), /第一批步骤/, "activation refused for missing steps");
 
 	const status = await loop.execute("id", { action: "get_status" }, undefined, undefined, { cwd: process.cwd() });
 	const text = String(status.content?.[0]?.text);
 	assert.match(text, /\[draft\]/, `goal must still be a draft, got: ${text}`);
-	assert.match(text, /steps:\s*\n\s*\(none\)/, "no steps attached");
+	assert.match(text, /步骤：\s*\n\s*（无）/, "no steps attached");
 });
 
 test("real assembly: a development close without acceptance items is allowed", async () => {
@@ -135,7 +135,7 @@ test("real assembly: a development close without acceptance items is allowed", a
 		ctx,
 	);
 	const closed = await loop.execute("id", { action: "close_goal" }, undefined, undefined, ctx);
-	assert.match(String(closed.content?.[0]?.text), /complete/, "closed without a trial list");
+	assert.match(String(closed.content?.[0]?.text), /完成/, "closed without a trial list");
 });
 
 test("real assembly: an acceptance goal needs its trial list", async () => {
@@ -157,7 +157,7 @@ test("real assembly: an acceptance goal needs its trial list", async () => {
 		undefined,
 		{ cwd: process.cwd() },
 	);
-	assert.match(String(refused.content?.[0]?.text), /trial list/, "refused without items");
+	assert.match(String(refused.content?.[0]?.text), /试做清单/, "refused without items");
 
 	const created = await loop.execute(
 		"id",
@@ -174,11 +174,11 @@ test("real assembly: an acceptance goal needs its trial list", async () => {
 		undefined,
 		{ cwd: process.cwd() },
 	);
-	assert.match(String(created.content?.[0]?.text), /acceptance goal #\d+ created/, "created with items");
+	assert.match(String(created.content?.[0]?.text), /验收目标 #\d+ 建好了/, "created with items");
 
 	const status = await loop.execute("id", { action: "get_status" }, undefined, undefined, { cwd: process.cwd() });
 	const text = String(status.content?.[0]?.text);
-	assert.match(text, /acceptance goal/, "status shows the acceptance goal");
+	assert.match(text, /验收目标/, "status shows the acceptance goal");
 	assert.match(text, /没目标时改文件/, "status shows the item");
 });
 
@@ -209,7 +209,7 @@ test("real assembly: bare text criteria activate a goal", async () => {
 		undefined,
 		ctx,
 	);
-	assert.match(String(activated.content?.[0]?.text), /goal activated/);
+	assert.match(String(activated.content?.[0]?.text), /目标已激活/);
 	const status = await loop.execute("id", { action: "get_status" }, undefined, undefined, ctx);
 	const text = String(status.content?.[0]?.text);
 	assert.match(text, /1\. \[machine\] 类型检查通过/, `ordinal and kind filled in, got: ${text}`);
@@ -244,7 +244,7 @@ test("real assembly: create_goal works without the optional restatement", async 
 	const created = await loop.execute("id", { action: "create_goal", title: "t", requirement: "r" }, undefined, undefined, {
 		cwd: process.cwd(),
 	});
-	assert.match(String(created.content?.[0]?.text), /goal draft #\d+ created/, "optional fields are not required");
+	assert.match(String(created.content?.[0]?.text), /目标草稿 #\d+ 建好了/, "optional fields are not required");
 });
 
 test("real assembly: verify counts as the running step's work", async () => {
@@ -276,11 +276,11 @@ test("real assembly: verify counts as the running step's work", async () => {
 		undefined,
 		ctx,
 	);
-	assert.match(String(activated.content?.[0]?.text), /goal activated/);
+	assert.match(String(activated.content?.[0]?.text), /目标已激活/);
 	await loop.execute("id", { action: "start_todo", id: 1 }, undefined, undefined, ctx);
 	await loop.execute("id", { action: "verify" }, undefined, undefined, ctx);
 	const completed = await loop.execute("id", { action: "complete_todo", id: 1 }, undefined, undefined, ctx);
-	assert.match(String(completed.content?.[0]?.text), /step #1 completed/, "verify counted as the step's work");
+	assert.match(String(completed.content?.[0]?.text), /步骤 #1 完成/, "verify counted as the step's work");
 	// Completion needs no report: the todo is the record.
 	assert.ok(!String(completed.content?.[0]?.text).includes("did:"), "no report fields in the result");
 });

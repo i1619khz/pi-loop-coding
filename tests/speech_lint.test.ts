@@ -33,7 +33,7 @@ test("jargon detector catches the pure offenders", () => {
 test("speech gate nudge text names the words and is itself plain", () => {
 	const nudge = composeJargonNudge(scanJargon("这事要拉通一下"));
 	assert.ok(nudge.includes("拉通"), "names the offending word (the word itself stays Chinese — it's data)");
-	assert.ok(nudge.includes("say the same thing again"), "demands restatement in English");
+	assert.ok(nudge.includes("再说一遍"), "demands restatement");
 	// the nudge itself must scan clean — citations are now exempt inside
 	// scanJargon itself, so the raw text should pass as-is
 	assert.equal(scanJargon(nudge).length, 0, "nudge text is citation-only, scans clean");
@@ -183,7 +183,7 @@ test("input lint — jargon in written-down text is caught per field", () => {
 	// the refusal names the field and the word, and teaches the citation out
 	const refusal = composeInputRefusal(results);
 	assert.ok(refusal.includes("requirement") && refusal.includes("「赋能」"), "refusal names field and word");
-	assert.ok(refusal.includes("cite it in"), "refusal teaches the citation escape");
+	assert.ok(refusal.includes("当引用"), "refusal teaches the citation escape");
 	// citations in user-restated requirements are legal — the user said it,
 	// we quote it, we don't adopt it
 	const cited = scanJargonFields([["requirement", "用户说要「赋能」团队,这里重述为:让团队能自己干活"]]);

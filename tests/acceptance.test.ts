@@ -129,7 +129,7 @@ test("a second handoff reuses the open acceptance goal", () => {
 test("empty trial list is refused", () => {
 	const check = store.validateAcceptanceItems([]);
 	assert.equal(check.ok, false);
-	assert.match(check.ok ? "" : check.error, /trial list/);
+	assert.match(check.ok ? "" : check.error, /试做清单/);
 });
 
 test("an acceptance goal with a failed item cannot close", () => {
@@ -140,7 +140,7 @@ test("an acceptance goal with a failed item cannot close", () => {
 	store.applyUserVerdict(state, id, "fail", "没看到");
 	const r = store.closeAcceptanceGoal(state);
 	assert.equal(r.ok, false);
-	assert.match(r.ok ? "" : r.error, /failed step/);
+	assert.match(r.ok ? "" : r.error, /打回/);
 	assert.equal(state.acceptance?.status, "active", "stays open until the problem is handled");
 });
 
@@ -210,7 +210,7 @@ test("a legacy failed item blocks closing the new acceptance goal", () => {
 	store.createGoal(state, "新验收", "r", "acceptance");
 	const r = store.closeAcceptanceGoal(state);
 	assert.equal(r.ok, false);
-	assert.match(r.ok ? "" : r.error, /failed step/);
+	assert.match(r.ok ? "" : r.error, /打回/);
 });
 
 test("the last pass closes the acceptance goal", () => {
@@ -296,7 +296,7 @@ test("a passed item cannot be cancelled", () => {
 	store.applyUserVerdict(state, id, "pass");
 	const r = store.cancelAcceptanceItem(state, id);
 	assert.equal(r.ok, false);
-	assert.match(r.ok ? "" : r.error, /already passed/);
+	assert.match(r.ok ? "" : r.error, /已经通过/);
 });
 
 test("a failed item can be cancelled when the requirement disappeared", () => {

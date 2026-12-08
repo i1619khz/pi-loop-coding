@@ -394,7 +394,7 @@ test("branch mode commit hint fires only when branch-mode active and tree dirty"
 		return st;
 	};
 	// branch mode commit hint: dirty tree under branch mode → remind
-	assert.ok(branchModeCommitHint(s(), true)?.includes("commit tool"));
+	assert.ok(branchModeCommitHint(s(), true)?.includes("commit 工具"));
 	// clean tree → silence
 	assert.equal(branchModeCommitHint(s(), false), null);
 	// non-branch mode → silence even when dirty
@@ -406,7 +406,7 @@ test("branch mode commit hint fires only when branch-mode active and tree dirty"
 test("write gate — no goal blocks, quick mode exempts, step-less goal blocks", async () => {
 	const { decideWriteGate } = await import("../src/state/store.ts");
 	const bare = freshState();
-	assert.ok(decideWriteGate(bare, false)?.includes("no active goal"), "no goal → blocked");
+	assert.ok(decideWriteGate(bare, false)?.includes("没有激活的 goal"), "no goal → blocked");
 	assert.equal(decideWriteGate(bare, true), null, "quick mode is the user's exemption");
 	const st = freshState();
 	st.goal = {
@@ -420,7 +420,7 @@ test("write gate — no goal blocks, quick mode exempts, step-less goal blocks",
 		status: "active",
 		createdAt: "",
 	};
-	assert.ok(decideWriteGate(st, false)?.includes("no steps"), "active but step-less → blocked");
+	assert.ok(decideWriteGate(st, false)?.includes("还没有步骤"), "active but step-less → blocked");
 	st.todos.push({ id: 1, goalId: 1, text: "step", status: "pending", createdAt: "", blockedBy: [], rework: false } as never);
 	assert.equal(decideWriteGate(st, false), null, "goal + steps → writes flow");
 });
