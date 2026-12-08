@@ -59,6 +59,21 @@ test("old snapshots without kind still load", () => {
 	assert.equal(isLoopState(old), true);
 });
 
+test("the scoreboard starts at zero and old snapshots without it still load", () => {
+	assert.deepEqual(EMPTY_STATE.stats, { reportGateFires: 0, writeGateRefusals: 0 });
+	const old = {
+		mutationSeq: 0,
+		phase: "intake",
+		todos: [],
+		evidence: [],
+		nextGoalId: 1,
+		nextTodoId: 1,
+		nextEvidenceId: 1,
+		circuitFailures: 0,
+	};
+	assert.equal(isLoopState(old), true, "missing stats doesn't invalidate the snapshot");
+});
+
 test("acceptance steps: the model cannot close them, the user can", () => {
 	const state = freshState();
 	store.ensureAcceptanceGoal(state);
