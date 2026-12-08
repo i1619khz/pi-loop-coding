@@ -48,6 +48,7 @@ export function registerGates(rt: Runtime) {
 		if (!shouldReport(rt.state.actionSeq, rt.lastReportSeq)) return undefined;
 		const gap = rt.state.actionSeq - rt.lastReportSeq;
 		rt.lastReportSeq = rt.state.actionSeq;
+		rt.state.stats.reportGateFires++;
 		return {
 			block: true,
 			reason: `你已经连续做了 ${gap} 个动作没说话。先说一句：在做什么、做到哪了、有没有卡住。说完再继续。`,

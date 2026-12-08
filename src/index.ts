@@ -136,7 +136,12 @@ export default function loopCoding(pi: ExtensionAPI) {
 		// The write gate — the same decision the commit tool uses. Without this
 		// argument the gate existed but nobody called it: edit/write sailed
 		// through while the prompt claimed they were blocked.
-		() => decideWriteGate(rt.state, rt.quickMode),
+		() => {
+			const refusal = decideWriteGate(rt.state, rt.quickMode);
+			// The scoreboard: a gate that never fires is a gate that isn't there.
+			if (refusal) rt.state.stats.writeGateRefusals++;
+			return refusal;
+		},
 	);
 
 	// Event-side modules, one file each.
