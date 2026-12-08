@@ -111,7 +111,7 @@ test("widget shows the F5 hint", () => {
 	);
 });
 
-test("widget shows the latest step report", () => {
+test("widget no longer shows the step report — the transcript does", () => {
 	const state = freshState();
 	store.createGoal(state, "开发", "r");
 	state.goal!.status = "active";
@@ -125,10 +125,7 @@ test("widget shows the latest step report", () => {
 		next: "跑完整验证和提交",
 	});
 	const lines = composeWidgetLines(state, fakeTheme, false);
-	assert.ok(
-		lines.some((l) => l.includes("📝") && l.includes("改了 widget 显示")),
-		`report line present, got: ${JSON.stringify(lines)}`,
-	);
+	assert.ok(!lines.some((l) => l.includes("📝")), `no report line in the widget, got: ${JSON.stringify(lines)}`);
 });
 
 test("wide terminal renders two columns", () => {

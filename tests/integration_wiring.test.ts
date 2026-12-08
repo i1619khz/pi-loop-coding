@@ -268,4 +268,9 @@ test("real assembly: verify counts as the running step's work", async () => {
 		ctx,
 	);
 	assert.match(String(completed.content?.[0]?.text), /step #1 completed/, "verify counted as the step's work");
+	// The report rides in the transcript, not only in the widget.
+	assert.match(String(completed.content?.[0]?.text), /did: 改了状态存储的实现/);
+	assert.match(String(completed.content?.[0]?.text), /evidence: 单元测试全部通过/);
+	assert.match(String(completed.content?.[0]?.text), /unverified: 无/);
+	assert.match(String(completed.content?.[0]?.text), /next: 跑完整验证和提交/);
 });

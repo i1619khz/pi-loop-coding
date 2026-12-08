@@ -333,7 +333,13 @@ export function registerLoopTool(rt: Runtime) {
 					const st = await gitStatus(rt.gitExec, ctx.cwd);
 					const decision = branchModeCommitHint(state, st.dirty);
 					const hint = decision ? `\n💡 ${decision}` : "";
-					return done(`✅ step #${params.id} completed.${hint}`);
+					// The report belongs in the transcript, not only in the widget:
+					// the user reads the conversation, and a step that says nothing is
+					// exactly the silence this report exists to break.
+					const reportText = report
+						? `\ndid: ${report.did}\nevidence: ${report.evidence}\nunverified: ${report.unverified}\nnext: ${report.next}`
+						: "";
+					return done(`✅ step #${params.id} completed.${reportText}${hint}`);
 				}
 				case "void_todo": {
 					if (!params.why) return fail("voiding a step requires a reason (why).");
