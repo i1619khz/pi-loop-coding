@@ -81,7 +81,6 @@ export type TodoStatus = "pending" | "in_progress" | "completed" | "voided";
 /** Where a todo came from: a development step or a user acceptance item. */
 export type TodoOrigin = "development" | "acceptance";
 
-
 export interface Todo {
 	id: number;
 	goalId: number;

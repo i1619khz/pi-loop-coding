@@ -72,7 +72,7 @@ export function truncate(s: string, max: number): string {
  * rewritten — other actions keep their text. There is no report to lay
  * out: the todo is the record, this just translates the frame.
  */
-export function formatLoopResult(action: string, text: string, theme: { fg: (c: string, s: string) => string }): string | undefined {
+export function formatLoopResult(action: string, text: string, _theme: { fg: (c: string, s: string) => string }): string | undefined {
 	if (action !== "complete_todo") return undefined;
 	const out: string[] = [];
 	for (const line of text.split("\n")) {
