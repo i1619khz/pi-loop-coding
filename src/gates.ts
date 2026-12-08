@@ -15,11 +15,11 @@ import { collectAssistantSpeech, composeJargonNudge, jargonLedgerDetails, scanJa
 import { decideSettleNudge } from "./state/store.ts";
 
 /** How many actions may pass without a word before the gate asks for one. */
-export const REPORT_GAP = 8;
+export const DEFAULT_REPORT_GAP = 8;
 
 /** Pure: is it time to demand a word? Exported for tests. */
-export function shouldReport(actionSeq: number, lastReportSeq: number): boolean {
-	return actionSeq - lastReportSeq >= REPORT_GAP;
+export function shouldReport(actionSeq: number, lastReportSeq: number, gap: number = DEFAULT_REPORT_GAP): boolean {
+	return actionSeq - lastReportSeq >= gap;
 }
 
 export function registerGates(rt: Runtime) {
@@ -45,7 +45,7 @@ export function registerGates(rt: Runtime) {
 	// wall — the counter resets, so the call after the reminder goes through.
 	rt.pi.on("tool_call", async (event) => {
 		if (event.toolName === "loop") return undefined;
-		if (!shouldReport(rt.state.actionSeq, rt.lastReportSeq)) return undefined;
+		if (!shouldReport(rt.state.actionSeq, rt.lastReportSeq, rt.state.reportGap)) return undefined;
 		const gap = rt.state.actionSeq - rt.lastReportSeq;
 		rt.lastReportSeq = rt.state.actionSeq;
 		rt.state.stats.reportGateFires++;
