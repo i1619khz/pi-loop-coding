@@ -141,9 +141,7 @@ export function handOffAcceptance(state: LoopState, items: string[]): RuleResult
 export type CriterionInput = string | Criterion;
 
 export function normalizeCriteria(input: CriterionInput[]): Criterion[] {
-	return input.map((c, i) =>
-		typeof c === "string" ? { n: i + 1, kind: "machine", text: c } : { ...c, n: i + 1 },
-	);
+	return input.map((c, i) => (typeof c === "string" ? { n: i + 1, kind: "machine", text: c } : { ...c, n: i + 1 }));
 }
 
 /**
