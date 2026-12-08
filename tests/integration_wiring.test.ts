@@ -166,60 +166,14 @@ test("real assembly: standalone loop commands are registered", () => {
 	assert.ok(!commands.includes("loop-judge"), "judge is gone — pass and fail take its job");
 });
 
-test("real assembly: create_goal needs the restatement and the scope fence", async () => {
+test("real assembly: create_goal works without the optional restatement", async () => {
 	const { tools } = boot();
 	const loop = tools.find((t) => t.name === "loop");
 	assert.ok(loop, "loop tool registered");
-	const refused = await loop.execute("id", { action: "create_goal", title: "t", requirement: "r" }, undefined, undefined, {
+	const created = await loop.execute("id", { action: "create_goal", title: "t", requirement: "r" }, undefined, undefined, {
 		cwd: process.cwd(),
 	});
-	assert.match(String(refused.content?.[0]?.text), /understood/, "refused without understood/notDoing");
-});
-
-test("real assembly: user rejection keeps the goal from existing", async () => {
-	const { tools } = boot();
-	const loop = tools.find((t) => t.name === "loop");
-	assert.ok(loop, "loop tool registered");
-	const ctx = {
-		cwd: process.cwd(),
-		hasUI: true,
-		ui: { select: async () => "不对，理解错了 —— 我重新问清楚", input: async () => undefined },
-	};
-	const refused = await loop.execute(
-		"id",
-		{ action: "create_goal", title: "t", requirement: "r", understood: "你要的是 X", notDoing: "不碰 Y" },
-		undefined,
-		undefined,
-		ctx,
-	);
-	assert.match(String(refused.content?.[0]?.text), /understanding is wrong/);
-	const status = await loop.execute("id", { action: "get_status" }, undefined, undefined, { cwd: process.cwd() });
-	assert.match(String(status.content?.[0]?.text), /no development goal/, "no goal was created");
-});
-
-test("real assembly: user confirmation creates the goal", async () => {
-	const { tools } = boot();
-	const loop = tools.find((t) => t.name === "loop");
-	assert.ok(loop, "loop tool registered");
-	const ctx = {
-		cwd: process.cwd(),
-		hasUI: true,
-		ui: {
-			select: async () => "对，开始 —— 按这个理解建目标",
-			input: async () => undefined,
-			theme: { fg: (_c: string, t: string) => t, strikethrough: (t: string) => t },
-			setWidget: () => {},
-			setStatus: () => {},
-		},
-	};
-	const created = await loop.execute(
-		"id",
-		{ action: "create_goal", title: "t", requirement: "r", understood: "你要的是 X", notDoing: "不碰 Y" },
-		undefined,
-		undefined,
-		ctx,
-	);
-	assert.match(String(created.content?.[0]?.text), /goal draft #\d+ created/);
+	assert.match(String(created.content?.[0]?.text), /goal draft #\d+ created/, "optional fields are not required");
 });
 
 test("real assembly: verify counts as the running step's work", async () => {

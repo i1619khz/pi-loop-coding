@@ -16,6 +16,7 @@
 - 意图声明:`i` 参数 schema 强制必填,模型自动以中文「动作:细节」格式填写;
 - mutationSeq 证据失效:edit/write 的 tool_result(非 tool_call)递增;
 - 开发目标由模型创建和关闭,只收机器和审查标准;关门时必须交「动作 → 预期」的验收清单;
+- 需求对齐:create_goal 的 understood/notDoing 是可选字段,AI 自己判断需求是否模糊;模糊时先用 askChoice 问用户,清楚就直接建;
 - 验收目标由模型创建、用户逐条判定(/loop pass · /loop fail),和开发目标并存互不阻塞;
 - 关门关卡:开发目标要新鲜的绿色证据,验收目标要每条都有结论;
 - 说话检查:agent_before_settle 扫到黑话就退回重说,同一处最多两次;

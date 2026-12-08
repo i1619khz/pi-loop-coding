@@ -6,7 +6,6 @@
 
 import { Type } from "typebox";
 import type { Runtime } from "./runtime.ts";
-import { askChoice } from "./ask.ts";
 import {
 	abandonGoal,
 	activateGoal,
@@ -169,46 +168,13 @@ export function registerLoopTool(rt: Runtime) {
 				case "create_goal": {
 					if (!params.title || !params.requirement)
 						return fail("create_goal needs title and requirement (the restated requirement).");
-					if (!params.understood || !params.notDoing) {
-						return fail(
-							"create_goal needs understood (what the user wants, in your words) and notDoing (what this goal won't do) — the user confirms both before the goal exists.",
-						);
-					}
 					const goalLint = scanJargonFields([
 						["title", params.title],
 						["requirement", params.requirement],
-						["understood", params.understood],
-						["notDoing", params.notDoing],
+						...(params.understood ? ([["understood", params.understood]] as [string, string][]) : []),
+						...(params.notDoing ? ([["notDoing", params.notDoing]] as [string, string][]) : []),
 					]);
 					if (goalLint.length > 0) return fail(composeInputRefusal(goalLint));
-					// The user confirms the restatement before anything is created.
-					// A model that can't say what it understood in plain words isn't
-					// ready to start.
-					if (ctx.hasUI) {
-						const answer = await askChoice(ctx, {
-							title: "确认需求",
-							message: `我理解你要的是:\n${params.understood}\n\n这次不做:\n${params.notDoing}`,
-							options: [
-								{ label: "对，开始", description: "按这个理解建目标" },
-								{ label: "不对，理解错了", description: "我重新问清楚" },
-								{ label: "对，但范围要改", description: "改完再做" },
-							],
-						});
-						if (!answer) {
-							return fail("user cancelled the confirmation — don't create the goal; ask what they want.");
-						}
-						if (answer.kind === "freeform") {
-							return fail(`user wrote: ${answer.text} — adjust understood/notDoing and create_goal again.`);
-						}
-						if (answer.label === "不对，理解错了") {
-							return fail(
-								"user said the understanding is wrong — ask what's off, then create_goal again with the corrected understood/notDoing.",
-							);
-						}
-						if (answer.label === "对，但范围要改") {
-							return fail("user said the scope needs changing — adjust notDoing and create_goal again.");
-						}
-					}
 					const kind = params.kind === "acceptance" ? "acceptance" : "development";
 					if (kind === "acceptance") {
 						// The acceptance goal is born with its trial list: a goal whose
@@ -231,11 +197,8 @@ export function registerLoopTool(rt: Runtime) {
 							`🧪 acceptance goal #${r.goal.id} created with ${items.length} item(s). The user closes each with /loop pass or /loop fail.`,
 						);
 					}
-					const confirmedNote = ctx.hasUI
-						? ""
-						: "\n(not confirmed — no interactive UI; tell the user what you understood and what you're not doing)";
 					return done(
-						`📋 goal draft #${r.goal.id} created: "${r.goal.title}"${confirmedNote}\nNext: recon/ask if needed, then activate_goal to freeze acceptance criteria.`,
+						`📋 goal draft #${r.goal.id} created: "${r.goal.title}"\nNext: recon/ask if needed, then activate_goal to freeze acceptance criteria.`,
 					);
 				}
 				case "activate_goal": {
