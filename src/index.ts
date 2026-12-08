@@ -323,6 +323,26 @@ export default function loopCoding(pi: ExtensionAPI) {
 		},
 	});
 
+	pi.registerCommand("loop-gap", {
+		description: "改周期性汇报的间隔:多少动作没说话就拦一次（默认 8）",
+		handler: async (args, ctx) => {
+			const raw = (args ?? "").trim();
+			if (!raw) {
+				ctx.ui.notify(`现在每 ${rt.state.reportGap} 个动作没说话就拦一次。改法:/loop-gap <数字>`);
+				return;
+			}
+			const n = Number(raw);
+			if (!Number.isInteger(n) || n < 1 || n > 100) {
+				ctx.ui.notify("要一个 1 到 100 的整数。", "warning");
+				return;
+			}
+			rt.state.reportGap = n;
+			rt.persist();
+			rt.updateWidget(ctx);
+			ctx.ui.notify(`周期性汇报间隔改成 ${n} 个动作。`, "info");
+		},
+	});
+
 	// F5: resume after Esc interrupts the model. omp calls agent.continue() and
 	// no message enters the transcript; pi's extension API doesn't expose
 	// continue, so the closest equivalent is a hidden custom message that still
