@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { renderGoalBlock } from "../src/persist/projection.ts";
+import { renderAcceptanceBlock, renderGoalBlock } from "../src/persist/projection.ts";
 import { EMPTY_STATE, type Goal, type LoopState } from "../src/state/types.ts";
 
 function freshState(): LoopState {
@@ -77,4 +77,29 @@ test("terminal line appears on completed goals, plain and dated", () => {
 		fakeGoal({ status: "abandoned", closedAt: "2026-12-03T18:00:00Z", abandonReason: "方向变了" }),
 	);
 	assert.match(abandoned.split("<details>")[0], /> 18:00 放弃 —— 方向变了/);
+});
+
+test("the acceptance inbox renders every item with its verdict and reason", () => {
+	const state = freshState();
+	const acc = fakeGoal({ id: 9, kind: "acceptance", title: "验收界面", status: "completed", closedAt: "2026-12-03T19:00:00Z" });
+	state.todos.push(
+		{ id: 20, goalId: 9, origin: "acceptance", text: "按 F5 → 接着往下说", status: "completed", rework: false, createdAt: "" },
+		{
+			id: 21,
+			goalId: 9,
+			origin: "acceptance",
+			text: "敲 /loop-gap → 显示当前值",
+			status: "voided",
+			rework: false,
+			voidReason: "提示文字错了",
+			createdAt: "",
+		},
+		{ id: 22, goalId: 9, origin: "acceptance", text: "需求消失的项", status: "cancelled", rework: false, createdAt: "" },
+	);
+	const block = renderAcceptanceBlock(state, acc);
+	assert.match(block, /^## 验收:验收界面/m);
+	assert.match(block, /\[x\] #20 按 F5 → 接着往下说/);
+	assert.match(block, /\[~\] #21 敲 \/loop-gap → 显示当前值 —— 打回:提示文字错了/);
+	assert.match(block, /\[-\] #22 需求消失的项/);
+	assert.match(block, /19:00 已关闭 —— 通过 1,打回 1,取消 1/);
 });
