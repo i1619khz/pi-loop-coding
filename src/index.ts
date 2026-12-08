@@ -286,4 +286,18 @@ export default function loopCoding(pi: ExtensionAPI) {
 			await loopHandler("quick", ctx);
 		},
 	});
+
+	// F5: resume after Esc interrupts the model. omp binds app.retry to f5;
+	// pi has no retry API, so we send the word the user would have typed.
+	// While the model is streaming, F5 does nothing — interrupting is Esc's job.
+	pi.registerShortcut("f5", {
+		description: "继续上次被打断的输出",
+		handler: (ctx) => {
+			if (!ctx.isIdle()) {
+				ctx.ui.notify("模型还在输出,不用按 F5", "info");
+				return;
+			}
+			pi.sendUserMessage("继续");
+		},
+	});
 }

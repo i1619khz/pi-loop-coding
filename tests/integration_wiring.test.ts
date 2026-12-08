@@ -13,19 +13,30 @@ interface RegisteredTool {
 	execute: (...args: any[]) => Promise<any>;
 }
 
-function boot(): { tools: RegisteredTool[]; commands: string[] } {
+type ShortcutHandler = (ctx: any) => void | Promise<void>;
+
+function boot(): {
+	tools: RegisteredTool[];
+	commands: string[];
+	shortcuts: Map<string, { description?: string; handler: ShortcutHandler }>;
+	sentMessages: string[];
+} {
 	const tools: RegisteredTool[] = [];
 	const commands: string[] = [];
+	const shortcuts = new Map<string, { description?: string; handler: ShortcutHandler }>();
+	const sentMessages: string[] = [];
 	const fakePi = {
 		registerTool: (t: RegisteredTool) => tools.push(t),
 		registerToolRenderer: () => {},
 		on: () => {},
 		registerCommand: (name: string) => commands.push(name),
+		registerShortcut: (key: string, options: { description?: string; handler: ShortcutHandler }) => shortcuts.set(key, options),
+		sendUserMessage: (content: string) => sentMessages.push(content),
 		exec: async () => ({ code: 0, stdout: "", stderr: "", truncated: false, killed: false }),
 		appendEntry: () => {},
 	};
 	loopCoding(fakePi as never);
-	return { tools, commands };
+	return { tools, commands, shortcuts, sentMessages };
 }
 
 test("real assembly: no active goal refuses edit and write", async () => {
@@ -163,6 +174,24 @@ test("real assembly: standalone loop commands are registered", () => {
 		assert.ok(commands.includes(name), `${name} exists`);
 	}
 	assert.ok(!commands.includes("loop-judge"), "judge is gone — pass and fail take its job");
+});
+
+test("real assembly: F5 continues when idle", () => {
+	const { shortcuts, sentMessages } = boot();
+	const f5 = shortcuts.get("f5");
+	assert.ok(f5, "f5 registered");
+	f5.handler({ isIdle: () => true, ui: { notify: () => {} } });
+	assert.deepEqual(sentMessages, ["继续"]);
+});
+
+test("real assembly: F5 stays quiet while the model streams", () => {
+	const { shortcuts, sentMessages } = boot();
+	const f5 = shortcuts.get("f5");
+	assert.ok(f5, "f5 registered");
+	const notices: string[] = [];
+	f5.handler({ isIdle: () => false, ui: { notify: (m: string) => notices.push(m) } });
+	assert.deepEqual(sentMessages, [], "no message while streaming");
+	assert.equal(notices.length, 1, "tells the user why");
 });
 
 test("real assembly: create_goal works without the optional restatement", async () => {
