@@ -124,6 +124,8 @@ function copyState(s: LoopState): LoopState {
 		acceptance: s.acceptance ? copyGoal(s.acceptance, "acceptance") : undefined,
 		todos: s.todos.map((t) => ({ ...t, origin: inferOrigin(t, s) })),
 		evidence: s.evidence.map((e) => ({ ...e, command: [...e.command] })),
+		// Old sessions predate the scoreboard — start both counters at zero.
+		stats: { reportGateFires: s.stats?.reportGateFires ?? 0, writeGateRefusals: s.stats?.writeGateRefusals ?? 0 },
 	};
 }
 

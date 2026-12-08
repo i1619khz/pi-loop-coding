@@ -171,6 +171,8 @@ export interface LoopState {
 	lastFailureSignature?: string;
 	/** Latest review verdict, if any. */
 	review?: ReviewVerdict;
+	/** The mechanism's own scoreboard: how often each gate actually fired. */
+	stats: { reportGateFires: number; writeGateRefusals: number };
 }
 
 export const EMPTY_STATE: LoopState = {
@@ -183,6 +185,7 @@ export const EMPTY_STATE: LoopState = {
 	nextTodoId: 1,
 	nextEvidenceId: 1,
 	circuitFailures: 0,
+	stats: { reportGateFires: 0, writeGateRefusals: 0 },
 };
 
 /** A verify evidence is fresh iff no mutation happened after it. */
