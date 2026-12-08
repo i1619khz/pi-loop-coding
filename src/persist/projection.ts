@@ -138,26 +138,40 @@ export async function projectToFile(state: LoopState, cwd: string): Promise<void
 		const beginMarker = `<!-- loop-goal:${goal.id}:begin -->`;
 		const endMarker = `<!-- loop-goal:${goal.id}:end -->`;
 		const block = `${beginMarker}\n${renderGoalBlock(state, goal)}\n${endMarker}`;
+		writeBlock(file, beginMarker, endMarker, block, goalFileName(goal));
 
-		let existing = "";
-		try {
-			existing = readFileSync(file, "utf-8");
-		} catch {
-			/* new file */
+		// The acceptance inbox rides in the same day-file: it is the user's
+		// record of what they tried, what failed and why. A closed inbox that
+		// leaves no trace is a conversation, not a ledger.
+		const acc = state.acceptance;
+		if (acc) {
+			const accBegin = `<!-- loop-acceptance:${acc.id}:begin -->`;
+			const accEnd = `<!-- loop-acceptance:${acc.id}:end -->`;
+			const accBlock = `${accBegin}\n${renderAcceptanceBlock(state, acc)}\n${accEnd}`;
+			writeBlock(file, accBegin, accEnd, accBlock, goalFileName(goal));
 		}
-
-		let next: string;
-		if (existing.includes(beginMarker) && existing.includes(endMarker)) {
-			const before = existing.slice(0, existing.indexOf(beginMarker));
-			const after = existing.slice(existing.indexOf(endMarker) + endMarker.length);
-			next = `${before}${block}${after}`;
-		} else {
-			const header = existing.trim().length === 0 ? `# loop-coding 记录 ${goalFileName(goal).replace(".md", "")}\n\n` : "";
-			next = `${header}${existing}${existing.endsWith("\n") || existing.length === 0 ? "" : "\n"}\n${block}\n`;
-		}
-		writeFileSync(file, next, "utf-8");
 		ensureGitExclude(cwd);
 	} catch {
 		/* projection failure must never break the loop */
 	}
+}
+
+/** Replace one marked block inside a day-file, or append it when absent. */
+function writeBlock(file: string, beginMarker: string, endMarker: string, block: string, fileName: string): void {
+	let existing = "";
+	try {
+		existing = readFileSync(file, "utf-8");
+	} catch {
+		/* new file */
+	}
+	let next: string;
+	if (existing.includes(beginMarker) && existing.includes(endMarker)) {
+		const before = existing.slice(0, existing.indexOf(beginMarker));
+		const after = existing.slice(existing.indexOf(endMarker) + endMarker.length);
+		next = `${before}${block}${after}`;
+	} else {
+		const header = existing.trim().length === 0 ? `# loop-coding 记录 ${fileName.replace(".md", "")}\n\n` : "";
+		next = `${header}${existing}${existing.endsWith("\n") || existing.length === 0 ? "" : "\n"}\n${block}\n`;
+	}
+	writeFileSync(file, next, "utf-8");
 }
