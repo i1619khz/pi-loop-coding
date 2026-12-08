@@ -1,12 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import {
-	describeCommitCall,
-	describeLoopCall,
-	loopActionLabel,
-	loopToolRendererResolver,
-	truncate,
-} from "../src/render/loop-render.ts";
+import { describeCommitCall, describeLoopCall, loopActionLabel, loopToolRendererResolver, truncate } from "../src/render/loop-render.ts";
 
 test("action labels human — every loop action maps to plain Chinese", () => {
 	assert.equal(loopActionLabel("close_goal"), "关闭目标");

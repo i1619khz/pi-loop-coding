@@ -70,9 +70,7 @@ export function scanJargon(text: string): JargonHit[] {
 export function composeJargonNudge(hits: JargonHit[]): string {
 	const list = hits.map((h) => `「${h.word}」`).join("、");
 	return (
-		`你刚才的回复用了黑话：${list}。` +
-		`这些词什么都没说清 —— 用普通话把同一件事再说一遍。` +
-		`要求：重写里不能出现这些词，意思不变。`
+		`你刚才的回复用了黑话：${list}。` + `这些词什么都没说清 —— 用普通话把同一件事再说一遍。` + `要求：重写里不能出现这些词，意思不变。`
 	);
 }
 

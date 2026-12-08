@@ -169,8 +169,7 @@ export function registerLoopTool(rt: Runtime) {
 
 			switch (params.action) {
 				case "create_goal": {
-					if (!params.title || !params.requirement)
-						return fail("create_goal 需要 title 和 requirement（复述的需求）。");
+					if (!params.title || !params.requirement) return fail("create_goal 需要 title 和 requirement（复述的需求）。");
 					const goalLint = scanJargonFields([
 						["title", params.title],
 						["requirement", params.requirement],
@@ -196,9 +195,7 @@ export function registerLoopTool(rt: Runtime) {
 						const items = (params.todos ?? []).map((entry) => (typeof entry === "string" ? entry : entry.text));
 						const add = addAcceptanceItems(state, items);
 						if (!add.ok) return fail(add.error);
-						return done(
-							`🧪 验收目标 #${r.goal.id} 建好了，${items.length} 条。用户逐条用 /loop-pass 或 /loop-fail 判定。`,
-						);
+						return done(`🧪 验收目标 #${r.goal.id} 建好了，${items.length} 条。用户逐条用 /loop-pass 或 /loop-fail 判定。`);
 					}
 					return done(
 						`📋 目标草稿 #${r.goal.id} 建好了：「${r.goal.title}」\n下一步：需要的话先侦察或问用户，然后 activate_goal 冻结验收标准。`,
@@ -240,9 +237,7 @@ export function registerLoopTool(rt: Runtime) {
 							// Skip but SAY it; silent fallback is the one illegal move.
 							branchSkippedReason = "不是 git 仓库 —— 跳过分支模式";
 						} else if (st.dirty) {
-							return fail(
-								"工作区有未提交的改动 —— 分支模式要求干净开始，先提交或 stash 再激活。",
-							);
+							return fail("工作区有未提交的改动 —— 分支模式要求干净开始，先提交或 stash 再激活。");
 						} else {
 							const goalId = state.goal?.id ?? state.nextGoalId;
 							const branchName = goalBranchName(goalId, state.goal?.title ?? "goal");
@@ -269,26 +264,20 @@ export function registerLoopTool(rt: Runtime) {
 				}
 				case "amend_criteria": {
 					if (!params.what || !params.why)
-						return fail(
-							"改验收标准要同时说清：改了什么、为什么。悄悄放宽标准正是这个机制要防的。",
-						);
+						return fail("改验收标准要同时说清：改了什么、为什么。悄悄放宽标准正是这个机制要防的。");
 					const r = amendCriteria(state, params.what, params.why, (params.criteria ?? []) as Criterion[]);
 					if (!r.ok) return fail(r.error);
 					return done(`✏️ 验收标准已改并记录：${params.what}`);
 				}
 				case "set_verify_command": {
-					if (!params.verifyCommand?.length)
-						return fail('set_verify_command 需要 verifyCommand 数组，比如 ["node","test.js"]。');
+					if (!params.verifyCommand?.length) return fail('set_verify_command 需要 verifyCommand 数组，比如 ["node","test.js"]。');
 					if (!params.why) return fail("换验证命令要写理由（why）。");
 					const r = updateVerifyCommand(state, params.verifyCommand, params.why);
 					if (!r.ok) return fail(r.error);
 					return done(`🔧 验证命令已换并记录：${params.verifyCommand.join(" ")}`);
 				}
 				case "abandon_goal": {
-					if (!params.why)
-						return fail(
-							"放弃目标要写理由（why）—— 放弃是合法决定，但必须写明。",
-						);
+					if (!params.why) return fail("放弃目标要写理由（why）—— 放弃是合法决定，但必须写明。");
 					const r = abandonGoal(state, params.why);
 					if (!r.ok) return fail(r.error);
 					return done(`🗑️ 目标已放弃：${params.why}\n记录留在 .loop-coding/todo/。`);
@@ -333,8 +322,7 @@ export function registerLoopTool(rt: Runtime) {
 				}
 				case "verify": {
 					const goal = state.goal;
-					if (!goal?.verifyCommand?.length)
-						return fail("这个 goal 没有验证命令 —— activate_goal 时应该给 verifyCommand。");
+					if (!goal?.verifyCommand?.length) return fail("这个 goal 没有验证命令 —— activate_goal 时应该给 verifyCommand。");
 					// Branch mode discipline: verification must pin a committed,
 					// reproducible state — uncommitted changes make "what was
 					// verified" unknowable. The user commits; we never do it for them.
@@ -392,15 +380,12 @@ export function registerLoopTool(rt: Runtime) {
 						state.circuitFailures >= 2
 							? `\n🚨 同一个失败连续出现 ${state.circuitFailures} 次 —— 别再用同样的办法重试，换个思路或者问用户。`
 							: "";
-					return done(
-						`❌ 验证失败（退出码 ${result.code}，证据 #${ev.id}）。失败输出尾部：\n${tail.slice(-1200)}${circuit}`,
-					);
+					return done(`❌ 验证失败（退出码 ${result.code}，证据 #${ev.id}）。失败输出尾部：\n${tail.slice(-1200)}${circuit}`);
 				}
 				case "review": {
 					const goal = state.goal;
 					if (!goal || goal.status !== "active") return fail("没有激活的 goal 可以审查。");
-					if (!goal.criteria.some((c) => c.kind === "review"))
-						return fail("这个 goal 没有 [review] 标准 —— 不需要独立审查。");
+					if (!goal.criteria.some((c) => c.kind === "review")) return fail("这个 goal 没有 [review] 标准 —— 不需要独立审查。");
 					state.phase = "review";
 					const { runReviewer, parseVerdict } = await import("./review/reviewer.ts");
 					// Branch mode: the reviewer has no bash, so we compute the
@@ -412,9 +397,7 @@ export function registerLoopTool(rt: Runtime) {
 						const range = `${mb ?? goal.baseBranch}...HEAD`;
 						const diff = await rt.gitExec("git", ["diff", range], ctx.cwd);
 						const stat = await rt.gitExec("git", ["diff", "--stat", range], ctx.cwd);
-						const diffText =
-							(stat.stdout + "\n" + diff.stdout).slice(0, 8000) ||
-							"（空 diff —— 分支上还没有提交，没东西可审）";
+						const diffText = (stat.stdout + "\n" + diff.stdout).slice(0, 8000) || "（空 diff —— 分支上还没有提交，没东西可审）";
 						diffContext = { baseBranch: goal.baseBranch, branchName: goal.branchName, diffText };
 					}
 					// Inherit the HOST session's model — hard-learned: without this
@@ -510,9 +493,7 @@ export function registerLoopTool(rt: Runtime) {
 
 					const report = reconcileGoal(state, { humanConfirmed: [] });
 					if (!report.canClose) {
-						return fail(
-							`验收没完成，不能关：\n${report.blockers.map((b) => `- ${b}`).join("\n")}\n解决后再 close_goal。`,
-						);
+						return fail(`验收没完成，不能关：\n${report.blockers.map((b) => `- ${b}`).join("\n")}\n解决后再 close_goal。`);
 					}
 					const r = closeGoal(state);
 					if (!r.ok) return fail(r.error);

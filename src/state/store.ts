@@ -106,8 +106,7 @@ export function ensureAcceptanceGoal(state: LoopState): Goal {
 
 /** Pure check for the trial list — run before closing, so a bad list never strands a closed goal. */
 export function validateAcceptanceItems(items: string[]): RuleResult {
-	if (items.length === 0)
-		return err("交付没有试做清单就只是声称 —— 用「动作 → 预期」传验收项。");
+	if (items.length === 0) return err("交付没有试做清单就只是声称 —— 用「动作 → 预期」传验收项。");
 	const bad = items.find((text) => {
 		const [action, expected] = text.split("→");
 		return !action?.trim() || !expected?.trim();
@@ -155,21 +154,13 @@ export function validateActivation(state: LoopState, criteria: Criterion[], veri
 	// Acceptance goals are judged by their todo list, not by frozen criteria —
 	// the 3-7 rule is a development-goal rule.
 	if (goal.kind === "acceptance") return ok;
-	if (criteria.length < 3)
-		return err(
-			`只有 ${criteria.length} 条标准 —— 少于 3 条通常说明需求还没想清；回去和用户确认。`,
-		);
-	if (criteria.length > 7)
-		return err(
-			`${criteria.length} 条标准超过了 7 条上限 —— 这个目标太大，拆成小目标一个个做。`,
-		);
+	if (criteria.length < 3) return err(`只有 ${criteria.length} 条标准 —— 少于 3 条通常说明需求还没想清；回去和用户确认。`);
+	if (criteria.length > 7) return err(`${criteria.length} 条标准超过了 7 条上限 —— 这个目标太大，拆成小目标一个个做。`);
 	if (criteria.some((c) => c.kind === "machine") && !verifyCommand?.length) {
 		return err("有 [machine] 标准但没有给验证命令 —— 机器可验的标准需要一条能跑的命令。");
 	}
 	if (goal.kind === "development" && criteria.some((c) => c.kind === "human")) {
-		return err(
-			"开发目标只能收 machine/review 标准 —— 人的验收属于验收目标，由用户逐条 /loop-pass 或 /loop-fail 判定。",
-		);
+		return err("开发目标只能收 machine/review 标准 —— 人的验收属于验收目标，由用户逐条 /loop-pass 或 /loop-fail 判定。");
 	}
 	return ok;
 }
@@ -220,8 +211,7 @@ function detectDowngrade(before: Criterion[], after: Criterion[]): boolean {
 export function amendCriteria(state: LoopState, what: string, why: string, updated: Criterion[]): RuleResult {
 	const goal = state.goal;
 	if (!goal || goal.status !== "active") return err("只有激活的 goal 才能改验收标准。");
-	if (!why.trim())
-		return err("改验收标准要写理由（why）—— 干活中途悄悄降低标准正是这个机制要防的。");
+	if (!why.trim()) return err("改验收标准要写理由（why）—— 干活中途悄悄降低标准正是这个机制要防的。");
 	const downgrade = updated.length > 0 && detectDowngrade(goal.criteria, updated);
 	goal.amendments.push({ at: state.mutationSeq, ts: new Date().toISOString(), what, why, downgrade });
 	if (updated.length) goal.criteria = updated;
@@ -237,8 +227,7 @@ export function updateVerifyCommand(state: LoopState, command: string[], why: st
 	const goal = state.goal;
 	if (!goal || (goal.status !== "active" && goal.status !== "draft")) return err("没有激活的 goal。");
 	if (!command.length) return err("验证命令不能为空。");
-	if (!why.trim())
-		return err("换验证命令也要写理由（why）—— 比如旧的在这台机器上跑不了。");
+	if (!why.trim()) return err("换验证命令也要写理由（why）—— 比如旧的在这台机器上跑不了。");
 	goal.amendments.push({
 		at: state.mutationSeq,
 		ts: new Date().toISOString(),
@@ -285,17 +274,14 @@ function acceptanceFormatGate(goal: Goal, items: AddTodoItem[]): RuleResult {
 		return !action?.trim() || !expected?.trim();
 	});
 	if (bad) {
-		return err(
-			`验收步骤「${bad.text}」用户没法试 —— 写成「动作 → 预期」，比如「没目标时让我改文件 → 看到拒绝提示」。`,
-		);
+		return err(`验收步骤「${bad.text}」用户没法试 —— 写成「动作 → 预期」，比如「没目标时让我改文件 → 看到拒绝提示」。`);
 	}
 	return ok;
 }
 
 export function addTodos(state: LoopState, items: AddTodoItem[]): RuleResult {
 	const goal = state.goal;
-	if (!goal || goal.status !== "active")
-		return err("没有激活的 goal —— todo 必须挂在激活的目标下，不允许孤儿 todo。");
+	if (!goal || goal.status !== "active") return err("没有激活的 goal —— todo 必须挂在激活的目标下，不允许孤儿 todo。");
 	const format = acceptanceFormatGate(goal, items);
 	if (!format.ok) return format;
 	const result = applyTodoMutation(state.todos, "add", {
