@@ -24,9 +24,34 @@ function statusMark(t: Todo): string {
 			return "[>]";
 		case "voided":
 			return "[~]";
+		case "cancelled":
+			return "[-]";
 		default:
 			return t.rework ? "[+]" : "[ ]";
 	}
+}
+
+/**
+ * The acceptance inbox as a work log: every item, its verdict, and the
+ * reason a failed one was sent back. Closed goals keep this record.
+ */
+export function renderAcceptanceBlock(state: LoopState, goal: Goal): string {
+	const lines: string[] = [];
+	lines.push(`## 验收:${goal.title}`);
+	lines.push("");
+	const items = state.todos.filter((t) => t.goalId === goal.id && t.origin === "acceptance");
+	const passed = items.filter((t) => t.status === "completed").length;
+	const failed = items.filter((t) => t.status === "voided").length;
+	const cancelled = items.filter((t) => t.status === "cancelled").length;
+	for (const t of items) {
+		const mark = t.status === "completed" ? "[x]" : t.status === "voided" ? "[~]" : t.status === "cancelled" ? "[-]" : "[ ]";
+		const reason = t.voidReason ? ` —— 打回:${t.voidReason}` : "";
+		lines.push(`- ${mark} #${t.id} ${t.text}${reason}`);
+	}
+	lines.push("");
+	const verdict = goal.status === "completed" ? "已关闭" : goal.status === "abandoned" ? "已放弃" : "开着";
+	lines.push(`> ${goal.closedAt?.slice(11, 16) ?? ""} ${verdict} —— 通过 ${passed},打回 ${failed},取消 ${cancelled}`);
+	return lines.join("\n");
 }
 
 // Exported for tests — the renderer is a pure function of (state, goal).
