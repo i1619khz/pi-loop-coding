@@ -342,6 +342,9 @@ export default function loopCoding(pi: ExtensionAPI) {
 			rt.persist();
 			rt.updateWidget(ctx);
 			ctx.ui.notify(`🔍 探索模式：${topic}\n讨论清楚后再建 goal —— 建的时候必须写「我理解你要的是」和「这次不做」。`);
+			// The topic IS the message: sending it here means one command starts
+			// the discussion, instead of the user saying the same thing twice.
+			void pi.sendUserMessage(topic);
 		},
 	});
 
