@@ -175,6 +175,8 @@ export interface LoopState {
 	stats: { reportGateFires: number; writeGateRefusals: number };
 	/** Actions allowed between spoken reports — big tasks need a wider gap. */
 	reportGap: number;
+	/** Explore mode: the user opened a discussion, no goal may be created yet. */
+	exploring?: { topic: string; startedAt: string };
 }
 
 export const EMPTY_STATE: LoopState = {

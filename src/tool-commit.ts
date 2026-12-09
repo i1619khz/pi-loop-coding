@@ -85,7 +85,11 @@ The result previews the exact message that was committed. Never auto-commits; on
 			for (const command of config.beforeCommit) {
 				const [cmd, ...args] = command.split(" ").filter(Boolean);
 				if (!cmd) continue;
-				const result = await rt.pi.exec(cmd, args, { cwd: ctx.cwd, timeout: 120_000 });
+				// Windows: npm/npx/yarn/pnpm are .cmd wrappers that plain spawn
+				// cannot execute — run those through cmd.exe, like verify does.
+				const needsShell = process.platform === "win32" && /^(npm|npx|yarn|pnpm|bun)$/i.test(cmd);
+				const [realCmd, realArgs] = needsShell ? ["cmd.exe", ["/c", cmd, ...args]] : [cmd, args];
+				const result = await rt.pi.exec(realCmd, realArgs, { cwd: ctx.cwd, timeout: 120_000 });
 				if (result.code !== 0) {
 					const tail = `${result.stdout}\n${result.stderr}`.trim().slice(-800);
 					return fail(`提交前命令失败:${command}(退出码 ${result.code})\n${tail}`);
