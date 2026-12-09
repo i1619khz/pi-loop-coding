@@ -1,0 +1,3 @@
+{
+	"beforeCommit": ["npx oxfmt .", "npx oxlint"]
+}
