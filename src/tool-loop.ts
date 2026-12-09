@@ -168,6 +168,17 @@ export function registerLoopTool(rt: Runtime) {
 				return { content: [{ type: "text" as const, text }], details: state };
 			};
 
+			// Explore mode is READ-ONLY. Not just create_goal: every action that
+			// changes state is refused while a discussion is open. get_status is
+			// the one exception — the model may look at what exists. The user
+			// closes the discussion with /loop-explore; that is the confirmation,
+			// not a field the model fills in itself.
+			if (state.exploring && params.action !== "get_status") {
+				return fail(
+					`还在探索模式（话题：${state.exploring.topic}）—— 这个阶段只讨论、只看状态，不改任何东西。讨论完由用户敲 /loop-explore 退出。`,
+				);
+			}
+
 			switch (params.action) {
 				case "create_goal": {
 					if (!params.title || !params.requirement) return fail("create_goal 需要 title 和 requirement（复述的需求）。");
