@@ -20,23 +20,31 @@ function boot(): {
 	commands: string[];
 	shortcuts: Map<string, { description?: string; handler: ShortcutHandler }>;
 	sentMessages: { customType: string; content: string; display: boolean }[];
+	userMessages: string[];
+	commandHandlers: Map<string, (args: string, ctx: unknown) => Promise<void>>;
 } {
 	const tools: RegisteredTool[] = [];
 	const commands: string[] = [];
 	const shortcuts = new Map<string, { description?: string; handler: ShortcutHandler }>();
 	const sentMessages: { customType: string; content: string; display: boolean }[] = [];
+	const userMessages: string[] = [];
+	const commandHandlers = new Map<string, (args: string, ctx: unknown) => Promise<void>>();
 	const fakePi = {
 		registerTool: (t: RegisteredTool) => tools.push(t),
 		registerToolRenderer: () => {},
 		on: () => {},
-		registerCommand: (name: string) => commands.push(name),
+		registerCommand: (name: string, options?: { handler?: (args: string, ctx: unknown) => Promise<void> }) => {
+			commands.push(name);
+			if (options?.handler) commandHandlers.set(name, options.handler);
+		},
 		registerShortcut: (key: string, options: { description?: string; handler: ShortcutHandler }) => shortcuts.set(key, options),
 		sendMessage: (message: { customType: string; content: string; display: boolean }) => sentMessages.push(message),
+		sendUserMessage: (content: string) => userMessages.push(content),
 		exec: async () => ({ code: 0, stdout: "", stderr: "", truncated: false, killed: false }),
 		appendEntry: () => {},
 	};
 	loopCoding(fakePi as never);
-	return { tools, commands, shortcuts, sentMessages };
+	return { tools, commands, shortcuts, sentMessages, userMessages, commandHandlers };
 }
 
 test("real assembly: no active goal refuses edit and write", async () => {
@@ -283,4 +291,14 @@ test("real assembly: verify counts as the running step's work", async () => {
 	assert.match(String(completed.content?.[0]?.text), /步骤 #1 完成/, "verify counted as the step's work");
 	// Completion needs no report: the todo is the record.
 	assert.ok(!String(completed.content?.[0]?.text).includes("did:"), "no report fields in the result");
+});
+
+test("real assembly: /loop-explore sends the topic as a user message", async () => {
+	const { commandHandlers, userMessages } = boot();
+	const handler = commandHandlers.get("loop-explore");
+	assert.ok(handler, "loop-explore handler registered");
+	const notices: string[] = [];
+	await handler("我想开发暗色模式", { cwd: process.cwd(), hasUI: false, ui: { notify: (m: string) => notices.push(m) } });
+	assert.deepEqual(userMessages, ["我想开发暗色模式"], "topic becomes a message — one command starts the discussion");
+	assert.ok(notices.length > 0, "the user is told explore mode is on");
 });
