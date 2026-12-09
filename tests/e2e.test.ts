@@ -15,13 +15,29 @@ import assert from "node:assert/strict";
 import { rmSync } from "node:fs";
 import { test } from "node:test";
 import { fauxAssistantMessage, fauxProvider, fauxToolCall, registerApiProvider } from "@earendil-works/pi-ai/compat";
-import { createAgentSession, DefaultResourceLoader, getAgentDir, ModelRuntime, SessionManager } from "@earendil-works/pi-coding-agent";
+import type { AssistantMessage } from "@earendil-works/pi-ai";
+import {
+	type AgentSession,
+	createAgentSession,
+	DefaultResourceLoader,
+	getAgentDir,
+	ModelRuntime,
+	SessionManager,
+} from "@earendil-works/pi-coding-agent";
+
+type Faux = ReturnType<typeof fauxProvider>;
 
 /** 起一只装了插件、用 faux 模型的真实 session。返回清理函数一并给出。 */
-async function bootSession(responses) {
+async function bootSession(responses: Parameters<Faux["setResponses"]>[0]) {
 	const faux = fauxProvider();
 	faux.setResponses(responses);
-	registerApiProvider({ api: faux.api, stream: faux.provider.stream, streamSimple: faux.provider.streamSimple });
+	// faux.provider.stream 的泛型签名和 registerApiProvider 期望的不完全对齐,
+	// 但运行时就是同一个流函数 —— 类型上收窄一下。
+	registerApiProvider({
+		api: faux.api,
+		stream: faux.provider.stream as never,
+		streamSimple: faux.provider.streamSimple as never,
+	});
 	const modelRuntime = await ModelRuntime.create({ refreshOnCreate: false });
 	modelRuntime.registerNativeProvider(faux.provider);
 	const loader = new DefaultResourceLoader({
@@ -46,10 +62,10 @@ async function bootSession(responses) {
 }
 
 /** 把所有文本类 assistant 消息拼起来。 */
-function assistantTexts(session) {
+function assistantTexts(session: AgentSession): string[] {
 	return session.messages
 		.filter((m) => m.role === "assistant")
-		.flatMap((m) => m.content.filter((c) => c.type === "text").map((c) => c.text));
+		.flatMap((m) => (m as AssistantMessage).content.filter((c) => c.type === "text").map((c) => (c as { text: string }).text));
 }
 
 test("echo provider 能被 session 使用,transcript 里有 assistant 消息", async () => {
@@ -60,8 +76,8 @@ test("echo provider 能被 session 使用,transcript 里有 assistant 消息", a
 	assert.ok(roles.includes("system"));
 	assert.ok(roles.includes("user"));
 	assert.ok(roles.includes("assistant"));
-	const a = s.session.messages.find((m) => m.role === "assistant");
-	assert.equal(a.stopReason, "stop");
+	const a = s.session.messages.find((m) => m.role === "assistant") as AssistantMessage | undefined;
+	assert.equal(a?.stopReason, "stop");
 	assert.ok(assistantTexts(s.session).includes("收到。"));
 });
 
@@ -75,18 +91,17 @@ test("写闸:没有激活 goal 时模型调 edit 被拦截,文件不落盘", asy
 	await s.session.prompt("写一个文件");
 	const results = s.session.messages.filter((m) => m.role === "toolResult");
 	assert.equal(results.length, 1, "edit 应该被执行一次");
-	const tr = results[0];
+	const tr = results[0] as { toolName?: string; isError?: boolean; content?: { type: string; text?: string }[] };
 	assert.equal(tr.toolName, "edit");
 	assert.equal(tr.isError, true, "写闸拦截应该返回错误");
-	const text = tr.content.find((c) => c.type === "text")?.text ?? "";
+	const text = tr.content?.find((c) => c.type === "text")?.text ?? "";
 	assert.match(text, /拦下了|没有激活的 goal/, "拦截信息应该是写闸的中文提示");
 	// 文件绝不能落盘
 	assert.throws(() => rmSync("E2E-WRITE.txt"), /ENOENT/, "E2E-WRITE.txt 不该存在");
 });
 
-test("探索模式是只读的:激活后 create_goal 被拒", async () => {
+test("探索模式是只读的:激活后 get_status 这类读动作仍能执行", async () => {
 	await using s = await bootSession([
-		// 第一轮:模型调 loop 工具进探索模式
 		fauxAssistantMessage(fauxToolCall("loop", { action: "get_status" }), { stopReason: "toolUse" }),
 		fauxAssistantMessage("收尾"),
 	]);
@@ -94,5 +109,5 @@ test("探索模式是只读的:激活后 create_goal 被拒", async () => {
 	// 至少 loop 工具被真实执行(读动作,探索模式不拦)
 	const results = s.session.messages.filter((m) => m.role === "toolResult");
 	assert.ok(results.length >= 1, "loop 工具应该被执行");
-	assert.equal(results[0].toolName, "loop");
+	assert.equal((results[0] as { toolName?: string }).toolName, "loop");
 });
