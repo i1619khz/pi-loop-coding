@@ -25,6 +25,12 @@ export function composeWidgetLines(state: LoopState, theme: WidgetTheme, quickMo
 	const left: string[] = [];
 	const right: string[] = [];
 
+	// Explore mode is a state of the session, not of a goal — it shows even
+	// when no goal exists yet, which is exactly when it matters.
+	if (state.exploring) {
+		left.push(theme.fg("warning", `🔍 探索中：${truncateToWidth(state.exploring.topic, 40)}`));
+	}
+
 	const goal = state.goal;
 	if (goal && (goal.status === "active" || goal.status === "draft")) {
 		left.push(theme.fg("accent", `🎯 ${goal.title}`) + theme.fg("muted", ` [${goal.status}]`));
