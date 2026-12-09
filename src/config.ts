@@ -28,9 +28,7 @@ export function readLoopConfig(cwd: string): LoopConfig {
 			if (!existsSync(path)) continue;
 			const raw = JSON.parse(readFileSync(path, "utf-8")) as Partial<LoopConfig>;
 			return {
-				beforeCommit: Array.isArray(raw.beforeCommit)
-					? raw.beforeCommit.filter((c) => typeof c === "string" && c.trim())
-					: [],
+				beforeCommit: Array.isArray(raw.beforeCommit) ? raw.beforeCommit.filter((c) => typeof c === "string" && c.trim()) : [],
 			};
 		} catch {
 			// A broken config must not break commits — try the next location.
