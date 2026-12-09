@@ -230,6 +230,20 @@ test("探索状态不进系统提示词,只在对话流里", async () => {
 	);
 });
 
+test("F5 的机制:空闲时发隐藏继续消息能触发一轮", async () => {
+	// F5 的 handler 本身只有「空闲判断 + 发消息」两个动作,空闲判断是 pi 自己的 isIdle,
+	// 真正属于这个插件的行为是:那条隐藏的 loop-continue 消息得能启动一轮。
+	// 这一步走的就是 handler 里调用的同一个公开 API。
+	await using s = await bootSession([fauxAssistantMessage("继续输出")]);
+	await s.session.sendCustomMessage({ customType: "loop-continue", content: "继续", display: false }, { triggerTurn: true });
+	await settle(s.session);
+	assert.ok(s.faux.state.callCount >= 1, "隐藏消息应该能启动一轮 —— F5 的有效性全靠它");
+	assert.ok(
+		customMessages(s.session).some((c) => c.customType === "loop-continue"),
+		"loop-continue 消息应该进 transcript(模型看得到,界面不显示)",
+	);
+});
+
 test("未注册的命令不拦截,直接落到模型", async () => {
 	// /loop-judge 已经被删了 —— 发它应该像普通文本一样送到模型,faux 照常应答。
 	await using s = await bootSession([fauxAssistantMessage("我不太明白这个命令")]);
