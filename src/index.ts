@@ -323,6 +323,28 @@ export default function loopCoding(pi: ExtensionAPI) {
 		},
 	});
 
+	pi.registerCommand("loop-explore", {
+		description: "进入或退出探索模式:先讨论清楚，再建 goal",
+		handler: async (args, ctx) => {
+			const topic = (args ?? "").trim();
+			if (!topic) {
+				if (!rt.state.exploring) {
+					ctx.ui.notify("现在不在探索模式。用法:/loop-explore <话题>");
+					return;
+				}
+				rt.state.exploring = undefined;
+				rt.persist();
+				rt.updateWidget(ctx);
+				ctx.ui.notify("退出探索模式。", "info");
+				return;
+			}
+			rt.state.exploring = { topic, startedAt: new Date().toISOString() };
+			rt.persist();
+			rt.updateWidget(ctx);
+			ctx.ui.notify(`🔍 探索模式：${topic}\n讨论清楚后再建 goal —— 建的时候必须写「我理解你要的是」和「这次不做」。`);
+		},
+	});
+
 	pi.registerCommand("loop-gap", {
 		description: "改周期性汇报的间隔:多少动作没说话就拦一次（默认 8）",
 		handler: async (args, ctx) => {
