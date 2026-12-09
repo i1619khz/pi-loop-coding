@@ -170,6 +170,15 @@ export function registerLoopTool(rt: Runtime) {
 			switch (params.action) {
 				case "create_goal": {
 					if (!params.title || !params.requirement) return fail("create_goal 需要 title 和 requirement（复述的需求）。");
+					// Explore mode: the user opened a discussion and no goal may be
+					// created until the conclusions are written down. «我理解你要的是»
+					// and «这次不做» are the conclusions — can't say them, haven't
+					// finished discussing.
+					if (state.exploring && (!params.understood?.trim() || !params.notDoing?.trim())) {
+						return fail(
+							`还在探索模式（话题：${state.exploring.topic}）—— 建 goal 前必须写清 understood（我理解你要的是…）和 notDoing（这次不做…）。说不清这两样，说明还没讨论完。`,
+						);
+					}
 					const goalLint = scanJargonFields([
 						["title", params.title],
 						["requirement", params.requirement],
@@ -191,6 +200,8 @@ export function registerLoopTool(rt: Runtime) {
 					}
 					const r = createGoal(state, params.title, params.requirement, kind);
 					if ("error" in r) return fail(r.error);
+					// The goal exists — the discussion is over, exploration ends with it.
+					state.exploring = undefined;
 					if (kind === "acceptance") {
 						const items = (params.todos ?? []).map((entry) => (typeof entry === "string" ? entry : entry.text));
 						const add = addAcceptanceItems(state, items);
