@@ -11,6 +11,7 @@ import { readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { Type } from "typebox";
 import type { Runtime } from "./runtime.ts";
+import { readLoopConfig } from "./config.ts";
 import { COMMIT_TYPES, composeCommitMessage, createCommit, scopeCandidates } from "./state/git.ts";
 import { decideWriteGate } from "./state/store.ts";
 
@@ -75,15 +76,32 @@ The result previews the exact message that was committed. Never auto-commits; on
 					`scope "${params.scope}" doesn't match any real file or directory here — pick one of: ${candidates.join(", ")}`,
 				);
 			}
+			// Config hooks: the project's own formatter and linter run before the
+			// commit lands. A formatter rewrites files (its output is deterministic,
+			// not for review) and the rewrites ride along in this commit; a linter
+			// only reports, and a non-zero exit stops here.
+			const config = readLoopConfig(ctx.cwd);
+			const hookNotes: string[] = [];
+			for (const command of config.beforeCommit) {
+				const [cmd, ...args] = command.split(" ").filter(Boolean);
+				if (!cmd) continue;
+				const result = await rt.pi.exec(cmd, args, { cwd: ctx.cwd, timeout: 120_000 });
+				if (result.code !== 0) {
+					const tail = `${result.stdout}\n${result.stderr}`.trim().slice(-800);
+					return fail(`提交前命令失败:${command}(退出码 ${result.code})\n${tail}`);
+				}
+				hookNotes.push(command);
+			}
 			const r = await createCommit(rt.gitExec, ctx.cwd, composed.message, params.files);
 			if (!r.ok) return fail(r.error ?? "commit failed");
 			// Preview: the exact bytes git received, so nothing about the
 			// assembly is trust-me. This IS the commit, verbatim.
+			const hookLine = hookNotes.length ? `\n提交前跑了:${hookNotes.join(" · ")}` : "";
 			return {
 				content: [
 					{
 						type: "text" as const,
-						text: `✅ committed ${r.hash} —— ${r.statLine}\nbranch: ${r.branch ?? "detached"}\n\ncommitted message, verbatim:\n${composed.message}`,
+						text: `✅ committed ${r.hash} —— ${r.statLine}${hookLine}\nbranch: ${r.branch ?? "detached"}\n\ncommitted message, verbatim:\n${composed.message}`,
 					},
 				],
 				details: { hash: r.hash, message: composed.message },
