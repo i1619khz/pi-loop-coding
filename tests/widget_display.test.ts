@@ -143,3 +143,13 @@ test("every line fits the width — Chinese doesn't overflow", () => {
 		}
 	}
 });
+
+test("explore mode shows its topic even with no goal", () => {
+	const state = freshState();
+	state.exploring = { topic: "暗色模式怎么做干净", startedAt: "" };
+	const lines = composeWidgetLines(state, fakeTheme, false);
+	assert.ok(
+		lines.some((l) => l.includes("🔍") && l.includes("暗色模式怎么做干净")),
+		`explore line present, got: ${JSON.stringify(lines)}`,
+	);
+});

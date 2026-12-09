@@ -501,3 +501,14 @@ test("object criteria keep their kind and get renumbered", () => {
 	assert.equal(normalized[1].n, 2, "ordinal renumbered");
 	assert.equal(normalized[2].proof, "fail 0", "proof preserved");
 });
+
+test("explore mode blocks a goal until both conclusions are written", () => {
+	const exploring = { topic: "暗色模式", startedAt: "" };
+	assert.match(store.exploreGate(exploring, undefined, undefined) ?? "", /还在探索模式/);
+	assert.match(store.exploreGate(exploring, "我理解你要的是暗色模式", undefined) ?? "", /还在探索模式/);
+	assert.equal(store.exploreGate(exploring, "我理解你要的是暗色模式", "这次不做主题市场"), null);
+});
+
+test("no explore mode means the conclusions are optional", () => {
+	assert.equal(store.exploreGate(undefined, undefined, undefined), null);
+});

@@ -144,6 +144,17 @@ export function normalizeCriteria(input: CriterionInput[]): Criterion[] {
 }
 
 /**
+ * Explore mode gate: a goal may only be created once the discussion has
+ * conclusions to show. «我理解你要的是» and «这次不做» are those
+ * conclusions — a goal without them is a guess, not an agreement.
+ */
+export function exploreGate(exploring: LoopState["exploring"], understood?: string, notDoing?: string): string | null {
+	if (!exploring) return null;
+	if (understood?.trim() && notDoing?.trim()) return null;
+	return `还在探索模式（话题：${exploring.topic}）—— 建 goal 前必须写清 understood（我理解你要的是…）和 notDoing（这次不做…）。说不清这两样，说明还没讨论完。`;
+}
+
+/**
  * Everything activation can refuse, checked before anything is changed.
  * The tool layer runs this FIRST so a refused activation leaves no branch
  * behind and no goal frozen into a state it can't be activated from.

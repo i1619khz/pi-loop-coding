@@ -16,6 +16,7 @@ import {
 	closeGoal,
 	completeTodo,
 	createGoal,
+	exploreGate,
 	handOffAcceptance,
 	normalizeCriteria,
 	reconcileGoal,
@@ -174,10 +175,9 @@ export function registerLoopTool(rt: Runtime) {
 					// created until the conclusions are written down. «我理解你要的是»
 					// and «这次不做» are the conclusions — can't say them, haven't
 					// finished discussing.
-					if (state.exploring && (!params.understood?.trim() || !params.notDoing?.trim())) {
-						return fail(
-							`还在探索模式（话题：${state.exploring.topic}）—— 建 goal 前必须写清 understood（我理解你要的是…）和 notDoing（这次不做…）。说不清这两样，说明还没讨论完。`,
-						);
+					if (state.exploring) {
+						const refusal = exploreGate(state.exploring, params.understood, params.notDoing);
+						if (refusal) return fail(refusal);
 					}
 					const goalLint = scanJargonFields([
 						["title", params.title],
