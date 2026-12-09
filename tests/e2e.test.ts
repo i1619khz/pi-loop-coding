@@ -218,6 +218,18 @@ test("不在探索模式时,对话里没有注入消息", async () => {
 	assert.equal(customMessages(s.session).filter((c) => c.customType === "loop-explore").length, 0, "不在探索模式就不该有注入");
 });
 
+test("探索状态不进系统提示词,只在对话流里", async () => {
+	// 系统提示词在上下文最前面,会被后面的内容淹没 —— 所以探索状态只走对话流。
+	await using s = await bootSession([fauxAssistantMessage("讨论")]);
+	await s.session.prompt("/loop-explore 暗色模式");
+	await settle(s.session);
+	assert.ok(!s.session.systemPrompt.includes("explore-mode"), "系统提示词不该带 explore-mode");
+	assert.ok(
+		customMessages(s.session).some((c) => c.customType === "loop-explore"),
+		"对话流里必须有注入",
+	);
+});
+
 test("未注册的命令不拦截,直接落到模型", async () => {
 	// /loop-judge 已经被删了 —— 发它应该像普通文本一样送到模型,faux 照常应答。
 	await using s = await bootSession([fauxAssistantMessage("我不太明白这个命令")]);
