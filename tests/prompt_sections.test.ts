@@ -44,13 +44,9 @@ async function collectMessages(exploring?: LoopState["exploring"]): Promise<{ cu
 	return messages;
 }
 
-test("explore mode reaches the system prompt with its topic", async () => {
+test("explore mode stays out of the system prompt — the conversation carries it", async () => {
 	const sections = await collectSections({ topic: "暗色模式怎么做干净", startedAt: "" });
-	const explore = sections["loop-coding-explore"];
-	assert.ok(explore, "explore section present");
-	assert.ok(explore.includes("暗色模式怎么做干净"), "topic named");
-	assert.ok(explore.includes("只讨论"), "says discussion only");
-	assert.ok(explore.includes("understood"), "names the conclusions the goal needs");
+	assert.equal(sections["loop-coding-explore"], undefined, "one statement, in the place that gets read");
 });
 
 test("leaving explore mode removes the section", async () => {

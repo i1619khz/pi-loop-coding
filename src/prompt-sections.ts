@@ -70,21 +70,11 @@ export function registerPromptSections(rt: Runtime, intentLang: "zh" | "en") {
 	rt.pi.on("before_agent_start", async (event) => {
 		const sections = event.systemPromptOptions?.sections as Record<string, string> | undefined;
 		if (!sections) return undefined;
-		// Explore mode — the discussion phase has its own instruction. Without
-		// this the model sees a topic in the widget and nothing in the prompt:
-		// it knows a discussion exists but not that it is inside one.
-		if (rt.state.exploring) {
-			sections["loop-coding-explore"] = [
-				`<explore-mode topic="${rt.state.exploring.topic}">`,
-				`你现在在探索模式，话题是「${rt.state.exploring.topic}」。`,
-				`这个阶段只讨论、只读代码：不改文件，不建 goal。`,
-				`先把需求问清楚：要做什么、边界在哪、不做什么、怎么算完成。一次只问一件事。`,
-				`讨论有结论后，用 create_goal 建 goal，必须带上 understood（我理解你要的是…）和 notDoing（这次不做…）。`,
-				`</explore-mode>`,
-			].join("\n");
-		} else {
-			delete sections["loop-coding-explore"];
-		}
+		// Explore mode lives in the conversation, not here — see exploreMessage().
+		// A fact stated at the top of a long context gets read past; the same fact
+		// next to the user's last words does not. Stating it in both places is
+		// duplication that buys nothing.
+		delete sections["loop-coding-explore"];
 		const goal = rt.state?.goal;
 		if (!goal || goal.status !== "active") {
 			delete sections["loop-coding-goal"];
