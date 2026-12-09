@@ -302,3 +302,38 @@ test("real assembly: /loop-explore sends the topic as a user message", async () 
 	assert.deepEqual(userMessages, ["我想开发暗色模式"], "topic becomes a message — one command starts the discussion");
 	assert.ok(notices.length > 0, "the user is told explore mode is on");
 });
+
+test("real assembly: explore mode refuses every action but get_status", async () => {
+	const { tools, commandHandlers } = boot();
+	const loop = tools.find((t) => t.name === "loop");
+	assert.ok(loop, "loop tool registered");
+	const ctx = { cwd: process.cwd(), hasUI: false, ui: { notify: () => {} } };
+	const explore = commandHandlers.get("loop-explore");
+	assert.ok(explore, "loop-explore handler registered");
+	await explore("暗色模式", ctx);
+
+	// Every mutating action is refused while the discussion is open — not
+	// just create_goal. Looking is the one thing allowed.
+	const mutating = [
+		"create_goal",
+		"activate_goal",
+		"amend_criteria",
+		"abandon_goal",
+		"add_todos",
+		"start_todo",
+		"complete_todo",
+		"void_todo",
+		"set_verify_command",
+		"verify",
+		"review",
+		"reconcile",
+		"close_goal",
+		"reset_acceptance",
+	];
+	for (const action of mutating) {
+		const r = await loop.execute("id", { action }, undefined, undefined, ctx);
+		assert.match(String(r.content?.[0]?.text), /还在探索模式/, `${action} must be refused`);
+	}
+	const status = await loop.execute("id", { action: "get_status" }, undefined, undefined, ctx);
+	assert.doesNotMatch(String(status.content?.[0]?.text), /还在探索模式/, "get_status stays allowed");
+});
