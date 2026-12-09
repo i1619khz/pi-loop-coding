@@ -12,6 +12,7 @@
  */
 
 import type { Runtime } from "./runtime.ts";
+import type { LoopState } from "./state/types.ts";
 import { intentPromptGuideline } from "./intent/wrap.ts";
 import { composeSpeechPrompt } from "./speech/lint.ts";
 
@@ -88,7 +89,7 @@ export function registerPromptSections(rt: Runtime, intentLang: "zh" | "en") {
 		if (!goal || goal.status !== "active") {
 			delete sections["loop-coding-goal"];
 			delete sections["loop-coding-progress"];
-			return undefined;
+			return exploreMessage(rt.state.exploring);
 		}
 		// Static per goal: the frozen contract. Never re-patched unless amended.
 		sections["loop-coding-goal"] = [
@@ -109,6 +110,23 @@ export function registerPromptSections(rt: Runtime, intentLang: "zh" | "en") {
 			current ? `in progress: #${current.id} ${current.text}` : "no step in progress",
 			pending.length ? `pending: ${pending.map((t) => `#${t.id}`).join(",")}` : "no pending steps",
 		].join("\n");
-		return undefined;
+		return exploreMessage(rt.state.exploring);
 	});
+}
+
+/**
+ * Explore mode goes into the CONVERSATION, not only the system prompt. The
+ * system prompt sits at the top of a long context — a fact stated there can be
+ * read past. A message in the transcript lands right next to the user's last
+ * words, and display: true means the user sees it too.
+ */
+function exploreMessage(exploring: LoopState["exploring"]) {
+	if (!exploring) return undefined;
+	return {
+		message: {
+			customType: "loop-explore",
+			content: `🔍 探索模式：${exploring.topic}\n这个阶段只讨论、只看状态，不改任何东西。讨论完由用户敲 /loop-explore 退出。`,
+			display: true,
+		},
+	};
 }
