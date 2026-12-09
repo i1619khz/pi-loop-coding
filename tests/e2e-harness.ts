@@ -102,6 +102,18 @@ export function toolResults(session: AgentSession): ToolResultView[] {
 		});
 }
 
+/** 等一轮跑完。命令 fire-and-forget 启动,先让一拍再转 isIdle。 */
+export async function settle(session: AgentSession): Promise<void> {
+	await new Promise((r) => setTimeout(r, 120));
+	while (!session.isIdle) await new Promise((r) => setTimeout(r, 30));
+}
+
+/** 发一条 prompt 并等它跑完。 */
+export async function promptAndSettle(session: AgentSession, text: string): Promise<void> {
+	await session.prompt(text);
+	await settle(session);
+}
+
 /** 取出所有角色为 user 的消息文本(含斜杠命令触发的那条)。 */
 export function userTexts(session: AgentSession): string[] {
 	return session.messages
