@@ -56,13 +56,14 @@ try {
 		if (/error|fail/i.test(type)) console.log("⚠️ event:", type, JSON.stringify(event).slice(0, 300));
 	});
 
-	// 命令会 sendUserMessage 触发一轮真实模型调用。prompt() 返回时那一轮可能
-	// 还没开始 —— 等它跑完，注入才会落在 transcript 里。
+	// 命令会 sendUserMessage 触发一轮真实模型调用，但那一轮在 prompt() 返回后才
+	// 启动 —— 先给它一点时间开始，再等它跑完。
 	try {
 		await session.prompt("/loop-explore 测试话题");
 	} catch (error) {
 		console.log("⚠️ prompt 报错:", error instanceof Error ? error.message : String(error));
 	}
+	await new Promise((resolve) => setTimeout(resolve, 1500));
 	try {
 		await session.waitForIdle();
 	} catch (error) {
@@ -70,6 +71,15 @@ try {
 	}
 
 	report("进入探索模式之后（run 结束）", session.systemPrompt);
+
+	// 对话流注入：before_agent_start 返回的 custom message 会落进 transcript。
+	const custom = session.messages.filter((m) => (m as { customType?: string }).customType === "loop-explore");
+	console.log("\n=== 对话流里的探索消息 ===");
+	console.log("条数:", custom.length);
+	for (const message of custom) {
+		const m = message as { content?: unknown; display?: boolean };
+		console.log("  display:", m.display, " content:", JSON.stringify(m.content).slice(0, 120));
+	}
 
 	// 注入的 sections 作为一条 system message 进 transcript —— 直接看它。
 	const systemMessages = session.messages.filter((m) => m.role === "system") as { sections?: Record<string, string> }[];
