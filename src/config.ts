@@ -20,15 +20,21 @@ export interface LoopConfig {
 const DEFAULTS: LoopConfig = { beforeCommit: [] };
 
 export function readLoopConfig(cwd: string): LoopConfig {
-	const path = join(cwd, ".pi", "loop.json");
-	try {
-		if (!existsSync(path)) return DEFAULTS;
-		const raw = JSON.parse(readFileSync(path, "utf-8")) as Partial<LoopConfig>;
-		return {
-			beforeCommit: Array.isArray(raw.beforeCommit) ? raw.beforeCommit.filter((c) => typeof c === "string" && c.trim()) : [],
-		};
-	} catch {
-		// A broken config must not break commits — the defaults apply.
-		return DEFAULTS;
+	// Root file first: it is the one that can live in version control. .pi/ is
+	// gitignored in most projects (pi keeps session state there), so a config
+	// hidden inside it never travels with the repo.
+	for (const path of [join(cwd, "loop.config.json"), join(cwd, ".pi", "loop.json")]) {
+		try {
+			if (!existsSync(path)) continue;
+			const raw = JSON.parse(readFileSync(path, "utf-8")) as Partial<LoopConfig>;
+			return {
+				beforeCommit: Array.isArray(raw.beforeCommit)
+					? raw.beforeCommit.filter((c) => typeof c === "string" && c.trim())
+					: [],
+			};
+		} catch {
+			// A broken config must not break commits — try the next location.
+		}
 	}
+	return DEFAULTS;
 }
