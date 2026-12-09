@@ -33,6 +33,17 @@ async function collectSections(exploring?: LoopState["exploring"]): Promise<Reco
 	return sections;
 }
 
+async function collectMessages(exploring?: LoopState["exploring"]): Promise<{ customType: string; content: string; display: boolean }[]> {
+	const messages: { customType: string; content: string; display: boolean }[] = [];
+	for (const handler of boot(exploring)) {
+		const result = (await handler({ systemPromptOptions: { sections: {} } })) as
+			| { message?: { customType: string; content: string; display: boolean } }
+			| undefined;
+		if (result?.message) messages.push(result.message);
+	}
+	return messages;
+}
+
 test("explore mode reaches the system prompt with its topic", async () => {
 	const sections = await collectSections({ topic: "暗色模式怎么做干净", startedAt: "" });
 	const explore = sections["loop-coding-explore"];
@@ -48,4 +59,16 @@ test("leaving explore mode removes the section", async () => {
 		await handler({ systemPromptOptions: { sections } });
 	}
 	assert.equal(sections["loop-coding-explore"], undefined, "stale section deleted");
+});
+
+test("explore mode also lands in the conversation, not only the system prompt", async () => {
+	const messages = await collectMessages({ topic: "暗色模式", startedAt: "" });
+	assert.equal(messages.length, 1, "one custom message per turn");
+	assert.equal(messages[0].customType, "loop-explore");
+	assert.ok(messages[0].content.includes("暗色模式"), "topic named");
+	assert.equal(messages[0].display, true, "the user sees it too");
+});
+
+test("no explore mode means no conversation message", async () => {
+	assert.deepEqual(await collectMessages(undefined), []);
 });
