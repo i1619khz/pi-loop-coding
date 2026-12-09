@@ -502,13 +502,15 @@ test("object criteria keep their kind and get renumbered", () => {
 	assert.equal(normalized[2].proof, "fail 0", "proof preserved");
 });
 
-test("explore mode blocks a goal until both conclusions are written", () => {
+test("explore mode is read-only — everything but get_status is refused", () => {
 	const exploring = { topic: "暗色模式", startedAt: "" };
-	assert.match(store.exploreGate(exploring, undefined, undefined) ?? "", /还在探索模式/);
-	assert.match(store.exploreGate(exploring, "我理解你要的是暗色模式", undefined) ?? "", /还在探索模式/);
-	assert.equal(store.exploreGate(exploring, "我理解你要的是暗色模式", "这次不做主题市场"), null);
+	assert.match(store.exploreReadOnly(exploring, "create_goal") ?? "", /还在探索模式/);
+	assert.match(store.exploreReadOnly(exploring, "add_todos") ?? "", /还在探索模式/);
+	assert.match(store.exploreReadOnly(exploring, "activate_goal") ?? "", /还在探索模式/);
+	assert.match(store.exploreReadOnly(exploring, "complete_todo") ?? "", /还在探索模式/);
+	assert.equal(store.exploreReadOnly(exploring, "get_status"), null, "looking is allowed");
 });
 
-test("no explore mode means the conclusions are optional", () => {
-	assert.equal(store.exploreGate(undefined, undefined, undefined), null);
+test("no explore mode means every action is allowed", () => {
+	assert.equal(store.exploreReadOnly(undefined, "create_goal"), null);
 });

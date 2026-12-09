@@ -144,14 +144,15 @@ export function normalizeCriteria(input: CriterionInput[]): Criterion[] {
 }
 
 /**
- * Explore mode gate: a goal may only be created once the discussion has
- * conclusions to show. «我理解你要的是» and «这次不做» are those
- * conclusions — a goal without them is a guess, not an agreement.
+ * Explore mode is READ-ONLY: while a discussion is open the model may look at
+ * the state but not change it. get_status is the one exception. The user ends
+ * the discussion with /loop-explore — that command is the confirmation, not a
+ * field the model fills in itself.
  */
-export function exploreGate(exploring: LoopState["exploring"], understood?: string, notDoing?: string): string | null {
+export function exploreReadOnly(exploring: LoopState["exploring"], action: string): string | null {
 	if (!exploring) return null;
-	if (understood?.trim() && notDoing?.trim()) return null;
-	return `还在探索模式（话题：${exploring.topic}）—— 建 goal 前必须写清 understood（我理解你要的是…）和 notDoing（这次不做…）。说不清这两样，说明还没讨论完。`;
+	if (action === "get_status") return null;
+	return `还在探索模式（话题：${exploring.topic}）—— 这个阶段只讨论、只看状态，不改任何东西。讨论完由用户敲 /loop-explore 退出。`;
 }
 
 /**

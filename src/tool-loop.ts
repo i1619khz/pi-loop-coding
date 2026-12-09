@@ -16,7 +16,7 @@ import {
 	closeGoal,
 	completeTodo,
 	createGoal,
-	exploreGate,
+	exploreReadOnly,
 	handOffAcceptance,
 	normalizeCriteria,
 	reconcileGoal,
@@ -173,23 +173,14 @@ export function registerLoopTool(rt: Runtime) {
 			// the one exception — the model may look at what exists. The user
 			// closes the discussion with /loop-explore; that is the confirmation,
 			// not a field the model fills in itself.
-			if (state.exploring && params.action !== "get_status") {
-				return fail(
-					`还在探索模式（话题：${state.exploring.topic}）—— 这个阶段只讨论、只看状态，不改任何东西。讨论完由用户敲 /loop-explore 退出。`,
-				);
+			if (state.exploring) {
+				const refusal = exploreReadOnly(state.exploring, params.action);
+				if (refusal) return fail(refusal);
 			}
 
 			switch (params.action) {
 				case "create_goal": {
 					if (!params.title || !params.requirement) return fail("create_goal 需要 title 和 requirement（复述的需求）。");
-					// Explore mode: the user opened a discussion and no goal may be
-					// created until the conclusions are written down. «我理解你要的是»
-					// and «这次不做» are the conclusions — can't say them, haven't
-					// finished discussing.
-					if (state.exploring) {
-						const refusal = exploreGate(state.exploring, params.understood, params.notDoing);
-						if (refusal) return fail(refusal);
-					}
 					const goalLint = scanJargonFields([
 						["title", params.title],
 						["requirement", params.requirement],
