@@ -226,3 +226,20 @@ test("未注册的命令不拦截,直接落到模型", async () => {
 	const userMsg = userTexts(s.session).join(" ");
 	assert.match(userMsg, /loop-judge/, "原文应该出现在用户消息里");
 });
+
+test("注册过的命令各自拦截,不穿透到模型", async () => {
+	// 行为式验证:已注册命令被扩展层拦截执行,faux 调用次数不增长;
+	// 没注册的才穿透到模型。这比数 registerCommand 调用次数更接近用户实际。
+	await using s = await bootSession([fauxAssistantMessage("穿透了")]);
+	for (const cmd of ["/loop", "/loop-pass 1", "/loop-fail 1 x", "/loop-close", "/loop-quick", "/loop-drop 1", "/loop-gap"]) {
+		await s.session.prompt(cmd);
+		await settle(s.session);
+		assert.equal(s.faux.state.callCount, 0, `${cmd} 应该被命令层拦截,不该穿透到模型`);
+	}
+	// /loop-explore 是特例:它被命令层拦截,但 handler 会把话题作为用户消息发给模型,
+	// 所以 faux 恰好被调用一次,而不是零次 —— 这正是「一条命令开启讨论」的设计。
+	await s.session.prompt("/loop-explore t");
+	await settle(s.session);
+	assert.equal(s.faux.state.callCount, 1, "loop-explore 拦截后只把话题发给模型一次");
+	assert.ok(userTexts(s.session).includes("t"), "话题应该是用户消息,不是穿透的原文");
+});
