@@ -107,7 +107,9 @@ export function registerLoopTool(rt: Runtime) {
 			acceptance: Type.Optional(
 				Type.Array(Type.String(), {
 					description:
-						"acceptance items handed to the user at close_goal (development goals): what the user should try, each as «动作 → 预期»",
+						"acceptance items handed to the user at close_goal (development goals): things the user can try with their own hands, each as «动作 → 预期». " +
+						"OMIT this list entirely when the change has no user-verifiable behavior — refactors, test-only work, internal rewiring. " +
+						"Never write items that ask the user to read code or re-run checks the machine already passed; those are not acceptance, they are offloaded verification.",
 				}),
 			),
 			target: Type.Optional(
